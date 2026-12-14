@@ -9,7 +9,10 @@ use gix::{
     protocol::handshake::Ref,
     remote::{Direction, fetch::Tags, ref_map},
 };
-use std::{collections::HashSet, error::Error};
+use std::{
+    collections::{HashMap, HashSet},
+    error::Error,
+};
 
 pub struct RefLine {
     pub sha: String,
@@ -246,8 +249,7 @@ pub fn outgoing(
         .shallow_commits()?
         .map(|ids| ids.iter().copied().collect())
         .unwrap_or_default();
-    let remote = remote_commits(repo, held, &shallow);
-    let published = published(repo, &shallow)?;
+    let (remote, published) = reach(repo, held, &ref_ids(repo, "refs/remotes/")?, &shallow);
 
     let mut out = Outgoing {
         commits: Vec::new(),
@@ -291,44 +293,67 @@ pub fn published(
     repo: &gix::Repository,
     shallow: &HashSet<ObjectId>,
 ) -> Result<HashSet<ObjectId>, Box<dyn Error>> {
-    Ok(remote_commits(
-        repo,
-        &ref_ids(repo, "refs/remotes/")?,
-        shallow,
-    ))
+    Ok(reach(repo, &[], &ref_ids(repo, "refs/remotes/")?, shallow).1)
 }
 
-// Every commit the remote holds that this repo has. What can't be read is
-// left out, as git does, which scans more, never less.
+const HELD: u8 = 1;
+const TRACKED: u8 = 2;
+
+// Every commit the held ids reach, and every commit the remote-tracking ids
+// reach, that this repo has, in one walk: each commit carries a mark per set
+// that reaches it, and is read again only to add a mark. Starts in both sets
+// are walked first, so the history they share is read once. What can't be
+// read is left out, as git does, which scans more, never less.
 // ponytail: walks the remote's whole history; a date-ordered walk that stops
 // once only held commits remain, as git's does, if that proves slow.
-fn remote_commits(
+fn reach(
     repo: &gix::Repository,
     held: &[ObjectId],
+    tracked: &[ObjectId],
     shallow: &HashSet<ObjectId>,
-) -> HashSet<ObjectId> {
+) -> (HashSet<ObjectId>, HashSet<ObjectId>) {
     let hash = repo.object_hash();
-    let mut remote = HashSet::new();
-    let mut stack = held.to_vec();
-    while let Some(id) = stack.pop() {
-        if remote.contains(&id) {
+    let mut starts: HashMap<ObjectId, u8> = HashMap::new();
+    held.iter()
+        .for_each(|&id| *starts.entry(id).or_default() |= HELD);
+    tracked
+        .iter()
+        .for_each(|&id| *starts.entry(id).or_default() |= TRACKED);
+    let mut stack: Vec<(ObjectId, u8)> = starts.into_iter().collect();
+    stack.sort_by_key(|&(_, mark)| mark == HELD | TRACKED);
+    let mut marks: HashMap<ObjectId, u8> = HashMap::new();
+    while let Some((id, mark)) = stack.pop() {
+        let had = marks.get(&id).copied().unwrap_or(0);
+        if had | mark == had {
             continue;
         }
         let Ok(o) = read(repo, id) else { continue };
         match o.kind {
             Kind::Tag => {
                 if let Ok(target) = TagRefIter::from_bytes(&o.data, hash).target_id() {
-                    stack.push(target);
+                    stack.push((target, mark));
                 }
             }
             Kind::Commit => {
-                remote.insert(id);
-                stack.extend(parents(id, &o.data, shallow, hash));
+                let mark = had | mark;
+                marks.insert(id, mark);
+                stack.extend(
+                    parents(id, &o.data, shallow, hash)
+                        .into_iter()
+                        .map(|p| (p, mark)),
+                );
             }
             _ => {}
         }
     }
-    remote
+    let marked = |set: u8| {
+        marks
+            .iter()
+            .filter(|&(_, &mark)| mark & set != 0)
+            .map(|(&id, _)| id)
+            .collect()
+    };
+    (marked(HELD), marked(TRACKED))
 }
 
 #[cfg(test)]
