@@ -10,6 +10,7 @@ use gix::{
     remote::{Direction, fetch::Tags, ref_map},
 };
 use std::{
+    cmp::Reverse,
     collections::{HashMap, HashSet},
     error::Error,
 };
@@ -267,6 +268,8 @@ pub fn outgoing(
         tags: Vec::new(),
         blobs: Vec::new(),
     };
+    // Each commit with the date git log sorts by.
+    let mut commits = Vec::new();
     // Each object to read, and whether a pushed ref names it itself.
     let mut stack = Vec::new();
     for r in refs {
@@ -284,7 +287,8 @@ pub fn outgoing(
                 stack.push((TagRefIter::from_bytes(&o.data, hash).target_id()?, false));
             }
             Kind::Commit => {
-                out.commits.push((id, !published.contains(&id)));
+                let unpublished = !published.contains(&id);
+                commits.push((made_at(o.kind, &o.data, hash), id, unpublished));
                 for p in parents(id, &o.data, &shallow, hash) {
                     stack.push((p, false));
                 }
@@ -296,6 +300,12 @@ pub fn outgoing(
             }
         }
     }
+    // Newest first, as git log lists them; equal dates keep the walk's order.
+    commits.sort_by_key(|&(at, _, _)| Reverse(at));
+    out.commits = commits
+        .into_iter()
+        .map(|(_, id, unpublished)| (id, unpublished))
+        .collect();
     Ok(out)
 }
 

@@ -775,6 +775,21 @@ HOOK='f() { if command -v angerona >/dev/null 2>&1; then angerona check-push "$@
 	[ "$commits" = "b.txt c.txt a.txt " ]
 }
 
+@test "a push lists commits newest first, as git log does" {
+	repo
+	export GIT_COMMITTER_DATE="946684800 +0000"
+	commit r.txt /Users/jdoe/r
+	git switch -q -c side
+	export GIT_COMMITTER_DATE="978307200 +0000"
+	commit b.txt /Users/jdoe/b
+	git switch -q main
+	export GIT_COMMITTER_DATE="1009843200 +0000"
+	commit c.txt /Users/jdoe/c
+	run git push origin main side
+	commits=$(grep "^commit" <<<"$output" | sed "s/^commit [0-9a-f]* //; s/:.*//" | tr "\n" " ")
+	[ "$commits" = "c.txt b.txt r.txt " ]
+}
+
 @test "scan says to edit a current file" {
 	repo
 	commit a.txt /Users/jdoe/x
