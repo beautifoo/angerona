@@ -193,6 +193,11 @@ impl Matcher {
         let bare = name
             .strip_prefix("refs/heads/")
             .or_else(|| name.strip_prefix("refs/tags/"))
+            .or_else(|| {
+                name.strip_prefix("refs/remotes/")
+                    .and_then(|r| r.split_once('/'))
+                    .map(|(_, branch)| branch)
+            })
             .unwrap_or(name);
         let first = bare.split('/').next().unwrap_or(bare);
         if self

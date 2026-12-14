@@ -17,6 +17,10 @@ use std::{
 const FILTER: &str = "fix history with git filter-repo (keep its mailmap file outside the repo)";
 const PUSHED: &str = "already pushed: fix it in a new commit; a rewrite needs a force push, and everyone who has the old commits must re-clone or rebase onto the new ones, never merge them back";
 const IN_CURRENT: &str = "edit the file and commit";
+// A remote has the branch: rename it there, pushing the new name and deleting
+// the old one.
+const PUSHED_REF: &str =
+    "a remote has this name: git push <remote> <name>:refs/heads/<new> :refs/heads/<name>";
 // Offline, scan can't tell which tags a remote has, so one hint covers both.
 const SCAN_TAG: &str = "re-create the tag (git tag -d <name> && git tag -a <name> <commit>); if a remote has it, make a new tag instead: a plain git fetch never moves a tag a clone has";
 const SHALLOW: &str = "angerona: this clone is shallow; run git fetch --unshallow (or a full \
@@ -38,17 +42,44 @@ fn findings(
     // Each object to read, and whether a remote-tracking ref reaches it.
     let mut stack = Vec::new();
     let mut tracked = Vec::new();
+    let mut refs = Vec::new();
     for r in repo.references()?.all()? {
         let r = r?;
-        let name = r.name().as_bstr().to_string();
-        for h in m.find_ref(&name) {
-            history.push(Finding::new(format!("ref {name}"), &h, IN_REF));
+        refs.push((
+            r.name().as_bstr().to_string(),
+            r.target().try_id().map(|id| id.to_owned()),
+        ));
+    }
+    // A branch name a remote-tracking ref has is one a remote has; a pushed
+    // branch gets one line, its local name's when it has one.
+    let remote_branch = |name: &str| {
+        name.strip_prefix("refs/remotes/")
+            .and_then(|r| r.split_once('/'))
+            .map(|(_, branch)| branch.to_string())
+    };
+    let remote_branches: HashSet<String> =
+        refs.iter().filter_map(|(n, _)| remote_branch(n)).collect();
+    let local: HashSet<&str> = refs
+        .iter()
+        .filter_map(|(n, _)| n.strip_prefix("refs/heads/"))
+        .collect();
+    for (name, target) in &refs {
+        let hint = match (name.strip_prefix("refs/heads/"), remote_branch(name)) {
+            (Some(b), _) if remote_branches.contains(b) => Some(PUSHED_REF),
+            (_, Some(b)) if local.contains(b.as_str()) => None,
+            (_, Some(_)) => Some(PUSHED_REF),
+            _ => Some(IN_REF),
+        };
+        if let Some(hint) = hint {
+            for h in m.find_ref(name) {
+                history.push(Finding::new(format!("ref {name}"), &h, hint));
+            }
         }
-        if let Some(id) = r.target().try_id() {
+        if let Some(id) = target {
             if name.starts_with("refs/remotes/") {
-                tracked.push((id.to_owned(), true));
+                tracked.push((*id, true));
             } else {
-                stack.push((id.to_owned(), false));
+                stack.push((*id, false));
             }
         }
     }
@@ -249,7 +280,7 @@ fn render_scan(plain: &[Finding], groups: &[Group]) -> String {
     }
     if hints
         .iter()
-        .any(|h| ![PUSHED, IN_CURRENT, SCAN_TAG].contains(h))
+        .any(|h| ![PUSHED, PUSHED_REF, IN_CURRENT, SCAN_TAG].contains(h))
     {
         hints.push(FILTER);
     }

@@ -886,6 +886,39 @@ HOOK='f() { if command -v angerona >/dev/null 2>&1; then angerona check-push "$@
 	has "rebase -i"
 }
 
+@test "scan reports a login-named branch only a remote doesn't have" {
+	repo
+	commit a.txt hello
+	git branch jdoe/x
+	run "$AG" scan
+	has "ref refs/heads/jdoe/x  login jdoe"
+	has "push under another name"
+}
+
+@test "scan says a remote already has a login-named branch, once" {
+	repo
+	commit a.txt hello
+	git branch jdoe/x
+	push_unchecked main jdoe/x
+	run "$AG" scan
+	has "ref refs/heads/jdoe/x  login jdoe"
+	lacks "ref refs/remotes/origin/jdoe/x"
+	has "fix: a remote has this name: git push <remote> <name>:refs/heads/<new> :refs/heads/<name>"
+	lacks "push under another name"
+	lacks "filter-repo"
+}
+
+@test "scan reports a login-named branch only a remote has" {
+	repo
+	commit a.txt hello
+	git branch jdoe/x
+	push_unchecked main jdoe/x
+	git branch -q -D jdoe/x
+	run "$AG" scan
+	has "ref refs/remotes/origin/jdoe/x  login jdoe"
+	has "a remote has this name"
+}
+
 @test "scan lists commits newest first, as git log does" {
 	repo
 	export GIT_COMMITTER_DATE="978307200 +0000"
