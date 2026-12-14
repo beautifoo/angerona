@@ -58,33 +58,54 @@ pub fn run() -> i32 {
     let mut problems = String::new();
     let mut notes = String::new();
     check_gits(&mut problems, &mut notes);
+    check_identity(&mut problems, &mut notes);
+    let found = check_hook(&mut problems);
+    let machine = details::machine();
+    check_signing_key(&machine, &mut problems);
+    let details = details::discover(&machine);
+    check_names(&machine, &details, &mut notes);
+    report(&problems, &notes, found);
+    print_emails(&details);
+    println!(
+        "angerona: note: turn on your forge's email privacy setting (GitHub: Keep my email addresses private), since commits made on the website skip the hook"
+    );
+    println!("angerona: repos already public are not rechecked; run angerona scan in each");
+    i32::from(!problems.is_empty())
+}
 
+// useConfigOnly, so git never guesses an email; a noreply global email; and
+// an includeIf that gives each host its own.
+fn check_identity(problems: &mut String, notes: &mut String) {
     if !git_global_true("user.useConfigOnly") {
-        problems += "user.useConfigOnly is not true, so git guesses an email from your host name; fix: git config set --global user.useConfigOnly true\n";
+        *problems += "user.useConfigOnly is not true, so git guesses an email from your host name; fix: git config set --global user.useConfigOnly true\n";
     }
 
     match git_global("user.email") {
         Some(email) if !details::is_noreply(&email) => {
-            problems += &format!(
+            *problems += &format!(
                 "the global user.email {email} is a real address; fix: set it to your noreply form <id>+<user>@users.noreply.github.com (one per host, see includeIf)\n"
             );
         }
         Some(_) => {}
         None => {
-            notes += "no global user.email: with useConfigOnly, git refuses to commit in a repo that sets none; set one per host in an includeIf file as <id>+<user>@users.noreply.github.com\n";
+            *notes += "no global user.email: with useConfigOnly, git refuses to commit in a repo that sets none; set one per host in an includeIf file as <id>+<user>@users.noreply.github.com\n";
         }
     }
 
     let includes = git_global_config(&["--get-regexp", "^includeif\\."])
         .is_some_and(|o| o.status.success() && !o.stdout.is_empty());
     if !includes {
-        notes += "no includeIf in your global git config; give each host its own email with includeIf \"hasconfig:remote.*.url:git@<host>:*/**\" and a path to a file that sets user.email\n";
+        *notes += "no includeIf in your global git config; give each host its own email with includeIf \"hasconfig:remote.*.url:git@<host>:*/**\" and a path to a file that sets user.email\n";
     }
+}
 
+// The hook lines setup writes, and angerona where the hook line looks for it.
+// Returns where this shell finds angerona.
+fn check_hook(problems: &mut String) -> Option<String> {
     let hook = git_global("hook.angerona.command") == Some(setup::hook_command())
         && git_global("hook.angerona.event").as_deref() == Some("pre-push");
     if !hook {
-        problems += "the pre-push hook is missing or changed (hook.angerona.command, hook.angerona.event); fix: angerona setup\n";
+        *problems += "the pre-push hook is missing or changed (hook.angerona.command, hook.angerona.event); fix: angerona setup\n";
     }
 
     // The hook line's own lookup, under the PATH this shell gives it.
@@ -96,33 +117,40 @@ pub fn run() -> i32 {
         .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
         .filter(|p| !p.is_empty());
     if found.is_none() {
-        problems += "angerona is not on your PATH, so the hook refuses every push; fix: add the folder that holds angerona to your PATH\n";
+        *problems += "angerona is not on your PATH, so the hook refuses every push; fix: add the folder that holds angerona to your PATH\n";
     }
+    found
+}
 
-    // A per-host includeIf file is where a signing key usually lives. A
-    // key:: value is an SSH public key in full, whose user@host comment an
-    // SSH signature doesn't carry.
-    let machine = details::machine();
+// A per-host includeIf file is where a signing key usually lives. A
+// key:: value is an SSH public key in full, whose user@host comment an
+// SSH signature doesn't carry.
+fn check_signing_key(machine: &details::Machine, problems: &mut String) {
     for (key, file) in details::config_values(&machine.config_files, "user.signingkey") {
         if key.contains('@') && !key.starts_with("key::") {
-            problems += &format!(
+            *problems += &format!(
                 "user.signingkey in {file} looks like an email, which signs commits with it as the key name; fix: set it to the key fingerprint\n"
             );
         }
     }
+}
 
-    let details = details::discover(&machine);
+// A login or machine name too common to check, or no machine name at all.
+fn check_names(machine: &details::Machine, details: &details::Details, notes: &mut String) {
     for line in &details.weak {
-        notes += line;
+        *notes += line;
         if cfg!(target_os = "macos") && line.starts_with("host ") {
-            notes += "; fix: sudo scutil --set HostName <name>";
+            *notes += "; fix: sudo scutil --set HostName <name>";
         }
-        notes += "\n";
+        *notes += "\n";
     }
     if machine.hosts.is_empty() {
-        notes += "no machine name found, so it is not checked\n";
+        *notes += "no machine name found, so it is not checked\n";
     }
+}
 
+// Problems, then notes, then where this shell finds angerona.
+fn report(problems: &str, notes: &str, found: Option<String>) {
     for line in problems.lines() {
         println!("angerona: problem: {line}");
     }
@@ -140,13 +168,15 @@ pub fn run() -> i32 {
             tilde(&path)
         );
     }
+}
 
-    // The repo's own email is never reported here, not even as a committer, so
-    // the list says so, and adds it when only the repo sets it. A noreply one
-    // is left out, as the list leaves out every noreply address.
+// The repo's own email is never reported here, not even as a committer, so
+// the list says so, and adds it when only the repo sets it. A noreply one
+// is left out, as the list leaves out every noreply address.
+fn print_emails(details: &details::Details) {
     const OWN_HERE: &str = "this repo's own, never reported here";
-    let own_here = verdict::repo_own_email(&details::email_facts(&details))
-        .filter(|e| !details::is_noreply(e));
+    let own_here =
+        verdict::repo_own_email(&details::email_facts(details)).filter(|e| !details::is_noreply(e));
     println!("angerona: emails kept out of pushes:");
     for (email, place) in &details.emails {
         if own_here.as_ref() == Some(email) {
@@ -158,11 +188,6 @@ pub fn run() -> i32 {
     if let Some(e) = own_here.filter(|e| !details.emails.iter().any(|(x, _)| x == e)) {
         println!("  {e} ({OWN_HERE})");
     }
-    println!(
-        "angerona: note: turn on your forge's email privacy setting (GitHub: Keep my email addresses private), since commits made on the website skip the hook"
-    );
-    println!("angerona: repos already public are not rechecked; run angerona scan in each");
-    i32::from(!problems.is_empty())
 }
 
 // A git before 2.54, or one that can't run, skips config hooks without a
