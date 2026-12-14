@@ -1154,7 +1154,7 @@ HOOK='f() { if command -v angerona >/dev/null 2>&1; then angerona check-push "$@
 @test "scan says how to fetch what a partial clone lacks" {
 	blobless_fork_sync
 	run "$AG" scan
-	has "git backfill --no-sparse --all"
+	has "run git backfill --no-sparse --all first"
 }
 
 @test "scan never changes the repo" {

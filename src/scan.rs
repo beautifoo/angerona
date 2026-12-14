@@ -29,8 +29,9 @@ const SHALLOW: &str = "angerona: this clone is shallow; run git fetch --unshallo
 const FETCH: &str = "angerona: scan counts a commit as pushed only when a remote-tracking branch \
                      of this clone reaches it; run git fetch --all first if a remote may have \
                      more";
+// --all works on git 2.54 too; only the hook's ranged backfill needs 2.55.
 const PARTIAL: &str = "angerona: this clone is partial, and scan never downloads what it lacks; \
-                       run git backfill --no-sparse --all (git 2.55 or later) first";
+                       run git backfill --no-sparse --all first";
 
 // Every ref name, then every commit and tag reachable from any ref, each
 // once, newest first, as unpublished, but a commit a remote already has gets
