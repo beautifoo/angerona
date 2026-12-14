@@ -825,7 +825,7 @@ HOOK='f() { if command -v angerona >/dev/null 2>&1; then angerona check-push "$@
 	commit a.txt /Users/jdoe/x
 	push_unchecked main
 	run "$AG" scan
-	has "already pushed: fix it in a new commit; rewriting shared history needs everyone who has it"
+	has "already pushed: fix it in a new commit; a rewrite needs a force push, and everyone who has the old commits must re-clone or rebase onto the new ones, never merge them back"
 	lacks "filter-repo"
 	lacks "amend or rebase"
 }

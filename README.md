@@ -178,8 +178,9 @@ your login, as an old machine of yours would make them (`<login>@host`,
 `<login>@host.local`); `angerona scan --all-emails` lists them all. It changes nothing:
 it reports, and tells you how to fix it. History is fixed with `git filter-repo`, keeping its mailmap file
 outside the repo so the old address isn't published. A commit a remote already
-has gets a new commit instead, since rewriting shared history needs everyone
-who has it, and a current file is edited and committed. A shallow clone gets a
+has gets a new commit instead, since a rewrite needs a force push, and
+everyone who has the old commits must re-clone or rebase onto the new ones.
+A current file is edited and committed. A shallow clone gets a
 warning to fetch the full history first, and a partial clone one to fetch what
 it lacks with `git backfill --no-sparse --all`.
 

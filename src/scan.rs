@@ -15,8 +15,7 @@ use std::{
 };
 
 const FILTER: &str = "fix history with git filter-repo (keep its mailmap file outside the repo)";
-const PUSHED: &str =
-    "already pushed: fix it in a new commit; rewriting shared history needs everyone who has it";
+const PUSHED: &str = "already pushed: fix it in a new commit; a rewrite needs a force push, and everyone who has the old commits must re-clone or rebase onto the new ones, never merge them back";
 const IN_CURRENT: &str = "edit the file and commit";
 const SHALLOW: &str = "angerona: this clone is shallow; run git fetch --unshallow (or a full \
                        clone) first, or the report misses old commits";
