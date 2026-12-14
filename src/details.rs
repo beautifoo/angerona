@@ -92,6 +92,15 @@ fn command_line(program: &str, args: &[&str]) -> Option<String> {
     (out.status.success() && !line.is_empty()).then_some(line)
 }
 
+// An environment boolean as git reads it: true, yes, on or a non-zero number;
+// unset, empty, false, no, off or 0 is false.
+fn env_true(name: &str) -> bool {
+    env::var(name).is_ok_and(|v| match v.trim().to_ascii_lowercase().as_str() {
+        "true" | "yes" | "on" => true,
+        n => n.parse::<i64>().is_ok_and(|n| n != 0),
+    })
+}
+
 // The system config file git itself reads. Its build picks the place
 // (Homebrew's git reads /opt/homebrew/etc/gitconfig), and GIT_CONFIG_SYSTEM
 // moves it. None when git names none: the file is missing or empty.
@@ -159,7 +168,7 @@ pub fn machine() -> Machine {
         .collect();
 
     let mut config_files = Vec::new();
-    if env::var_os("GIT_CONFIG_NOSYSTEM").is_none() {
+    if !env_true("GIT_CONFIG_NOSYSTEM") {
         let system = git_system_config().unwrap_or_else(|| {
             env::var_os("GIT_CONFIG_SYSTEM").map_or(PathBuf::from("/etc/gitconfig"), PathBuf::from)
         });

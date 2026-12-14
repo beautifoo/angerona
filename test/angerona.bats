@@ -1118,6 +1118,13 @@ good_setup() {
 	has "  me@system.example ($BATS_TEST_TMPDIR/sys.gitconfig)"
 }
 
+# git reads GIT_CONFIG_NOSYSTEM as a boolean, so 0 keeps the system file.
+@test "GIT_CONFIG_NOSYSTEM=0 still reads the system config" {
+	git config --file "$BATS_TEST_TMPDIR/sys.gitconfig" user.email me@system.example
+	GIT_CONFIG_NOSYSTEM=0 GIT_CONFIG_SYSTEM=$BATS_TEST_TMPDIR/sys.gitconfig run "$AG" doctor
+	has "  me@system.example ($BATS_TEST_TMPDIR/sys.gitconfig)"
+}
+
 @test "doctor passes an SSH key given in full" {
 	only_git
 	good_setup
