@@ -1492,3 +1492,13 @@ good_setup() {
 	has "angerona: no email of yours found to keep out of pushes (noreply ones never are)"
 	lacks "emails kept out of pushes:"
 }
+
+@test "doctor flags a real email set only in the system config" {
+	only_git
+	good_setup
+	git config --global --unset user.email
+	git config --file "$BATS_TEST_TMPDIR/sys.gitconfig" user.email me@real.example
+	GIT_CONFIG_NOSYSTEM=0 GIT_CONFIG_SYSTEM=$BATS_TEST_TMPDIR/sys.gitconfig PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
+	[ "$status" -eq 1 ]
+	has "me@real.example is a real address"
+}

@@ -97,7 +97,7 @@ Checks and prints what to fix. It reads the global config with every plain `incl
 
 - `user.useConfigOnly = true` (stops git guessing `login@host`).
 - An identity per host via `includeIf` (gitdir or `hasconfig:remote.*.url`).
-- The global `user.email` is a noreply address; lists every email angerona found and where.
+- The `user.email` git uses outside any repo (system and global config, with their includes) is a noreply address; lists every email angerona found and where, or says it found none.
 - In a repo with its own email, marks it in that list as never reported there (see the repo's own email under Emails); one set only in the repo's own config is added to the list with that mark, unless it is a noreply address.
 - The hook is installed in the global config or a file it includes, git is ≥ 2.54.
 - angerona is on the PATH doctor runs with (the PATH the hook gets for pushes from that shell); missing is a note.

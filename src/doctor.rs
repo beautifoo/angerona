@@ -1,4 +1,7 @@
-use crate::{details, setup, verdict};
+use crate::{
+    details, setup,
+    verdict::{self, EmailFacts, Outside},
+};
 use std::{
     env, fs,
     os::unix::fs::PermissionsExt,
@@ -46,15 +49,16 @@ fn git_global_true(key: &str) -> bool {
 pub fn run() -> i32 {
     let mut problems = String::new();
     let mut notes = String::new();
-    check_gits(&mut problems, &mut notes);
-    check_identity(&mut problems, &mut notes);
-    let found = check_hook(&mut problems, &mut notes);
     let machine = details::machine();
-    check_signing_key(&machine, &mut problems);
     let details = details::discover(&machine);
+    let facts = details::email_facts(&details);
+    check_gits(&mut problems, &mut notes);
+    check_identity(&facts.outside, &mut problems, &mut notes);
+    let found = check_hook(&mut problems, &mut notes);
+    check_signing_key(&machine, &mut problems);
     check_names(&machine, &details, &mut notes);
     report(&problems, &notes, found);
-    print_emails(&details);
+    print_emails(&details, &facts);
     println!(
         "angerona: note: turn on your forge's email privacy setting (GitHub: Keep my email addresses private), since commits made on the website skip the hook"
     );
@@ -62,21 +66,22 @@ pub fn run() -> i32 {
     i32::from(!problems.is_empty())
 }
 
-// useConfigOnly, so git never guesses an email; a noreply global email; and
-// an includeIf that gives each host its own.
-fn check_identity(problems: &mut String, notes: &mut String) {
+// useConfigOnly, so git never guesses an email; a noreply email outside any
+// repo, wherever it is set (the system config too), as the push verdict reads
+// it; and an includeIf that gives each host its own.
+fn check_identity(outside: &Outside, problems: &mut String, notes: &mut String) {
     if !git_global_true("user.useConfigOnly") {
         *problems += "user.useConfigOnly is not true, so git guesses an email from your host name; fix: git config set --global user.useConfigOnly true\n";
     }
 
-    match git_global("user.email") {
-        Some(email) if !details::is_noreply(&email) => {
+    match outside {
+        Outside::Set(email) if !details::is_noreply(email) => {
             *problems += &format!(
-                "the global user.email {email} is a real address; fix: set it to your noreply form <id>+<user>@users.noreply.github.com (one per host, see includeIf)\n"
+                "the user.email {email} is a real address, and git commits with it in any repo that sets none; fix: set it to your noreply form <id>+<user>@users.noreply.github.com (one per host, see includeIf)\n"
             );
         }
-        Some(_) => {}
-        None => {
+        Outside::Set(_) | Outside::GitFailed => {}
+        Outside::Unset => {
             *notes += "no global user.email: with useConfigOnly, git refuses to commit in a repo that sets none; set one per host in an includeIf file as <id>+<user>@users.noreply.github.com\n";
         }
     }
@@ -164,10 +169,9 @@ fn report(problems: &str, notes: &str, found: Option<String>) {
 // The repo's own email is never reported here, not even as a committer, so
 // the list says so, and adds it when only the repo sets it. A noreply one
 // is left out, as the list leaves out every noreply address.
-fn print_emails(details: &details::Details) {
+fn print_emails(details: &details::Details, facts: &EmailFacts) {
     const OWN_HERE: &str = "this repo's own, never reported here";
-    let own_here =
-        verdict::repo_own_email(&details::email_facts(details)).filter(|e| !details::is_noreply(e));
+    let own_here = verdict::repo_own_email(facts).filter(|e| !details::is_noreply(e));
     let only_here = own_here
         .clone()
         .filter(|e| !details.emails.iter().any(|(x, _)| x == e));
