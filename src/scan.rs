@@ -25,6 +25,10 @@ const PUSHED_REF: &str =
 const SCAN_TAG: &str = "re-create the tag (git tag -d <name> && git tag -a <name> <commit>); if a remote has it, make a new tag instead: a plain git fetch never moves a tag a clone has";
 const SHALLOW: &str = "angerona: this clone is shallow; run git fetch --unshallow (or a full \
                        clone) first, or the report misses old commits";
+// A commit counts as pushed only when a remote-tracking ref reaches it, so
+// a stale clone gets rewrite advice for what a remote already has.
+const FETCH: &str = "angerona: scan counts as pushed only what this clone last fetched; run git \
+                     fetch --all first if a remote may have more";
 const PARTIAL: &str = "angerona: this clone is partial, and scan never downloads what it lacks; \
                        run git backfill --no-sparse --all (git 2.55 or later) first";
 
@@ -318,7 +322,11 @@ pub fn run(repo: &gix::Repository, m: &Matcher, v: &Verdict) -> i32 {
             if plain.is_empty() && groups.is_empty() {
                 return 0;
             }
-            print!("{}", render_scan(&plain, &groups));
+            let out = render_scan(&plain, &groups);
+            if out.contains(FILTER) && !repo.remote_names().is_empty() {
+                println!("{FETCH}");
+            }
+            print!("{out}");
             1
         }
         Err(e) => {

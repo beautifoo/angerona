@@ -919,6 +919,22 @@ HOOK='f() { if command -v angerona >/dev/null 2>&1; then angerona check-push "$@
 	has "a remote has this name"
 }
 
+@test "scan says to fetch first when it advises a rewrite" {
+	repo
+	commit a.txt /Users/jdoe/x
+	run "$AG" scan
+	has "angerona: scan counts as pushed only what this clone last fetched; run git fetch --all first if a remote may have more"
+}
+
+@test "scan says nothing about fetching in a repo with no remote" {
+	git init -q "$BATS_TEST_TMPDIR/r"
+	cd "$BATS_TEST_TMPDIR/r"
+	commit a.txt /Users/jdoe/x
+	run "$AG" scan
+	has "filter-repo"
+	lacks "git fetch --all"
+}
+
 @test "scan lists commits newest first, as git log does" {
 	repo
 	export GIT_COMMITTER_DATE="978307200 +0000"
@@ -1051,8 +1067,7 @@ HOOK='f() { if command -v angerona >/dev/null 2>&1; then angerona check-push "$@
 	commit a.txt /Users/jdoe/x
 	GIT_COMMITTER_EMAIL=jdoe@old-mac.local git commit -q --amend --no-edit
 	run "$AG" scan
-	[[ ${lines[1]} == "current a.txt:1"* ]]
-	[[ ${lines[2]} == "email jdoe@old-mac.local:"* ]]
+	[[ $output == *$'\n'"current a.txt:1"*$'\n'"email jdoe@old-mac.local:"* ]]
 }
 
 @test "scan warns on a shallow clone" {
