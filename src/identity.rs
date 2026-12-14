@@ -15,8 +15,10 @@ pub struct Object {
     pub message: Vec<u8>,
 }
 
-pub const TAG_SIGNATURES: [&[u8]; 3] = [
+// The lines git takes as a signature's start (parse_signed_buffer).
+pub const TAG_SIGNATURES: [&[u8]; 4] = [
     b"-----BEGIN PGP SIGNATURE-----",
+    b"-----BEGIN PGP MESSAGE-----",
     b"-----BEGIN SSH SIGNATURE-----",
     b"-----BEGIN SIGNED MESSAGE-----",
 ];
@@ -145,6 +147,16 @@ mod tests {
     fn the_message_has_no_signature_in_a_tag() {
         let tag = b"object 0\ntagger T <t@x.example> 1 +0000\n\nv1\n-----BEGIN SSH SIGNATURE-----\nU1NIU0lH\n-----END SSH SIGNATURE-----\n";
         assert_eq!(read(tag).message, b"v1\n");
+    }
+
+    // git counts an OpenPGP message block as a signature start too.
+    #[test]
+    fn a_pgp_message_block_starts_a_tag_signature() {
+        let tag = b"object 0\ntagger T <t@x.example> 1 +0000\n\nv1\n-----BEGIN PGP SIGNATURE-----\nquoted\n-----END PGP SIGNATURE-----\n/Users/jdoe/x\n-----BEGIN PGP MESSAGE-----\nowGb\n-----END PGP MESSAGE-----\n";
+        assert_eq!(
+            read(tag).message,
+            b"v1\n-----BEGIN PGP SIGNATURE-----\nquoted\n-----END PGP SIGNATURE-----\n/Users/jdoe/x\n"
+        );
     }
 
     #[test]
