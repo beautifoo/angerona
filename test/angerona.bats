@@ -856,6 +856,17 @@ HOOK='f() { if command -v angerona >/dev/null 2>&1; then angerona check-push "$@
 	lacks "filter-repo"
 }
 
+@test "scan gives a tag on a file the tag hint" {
+	repo
+	commit a.txt hello
+	blob=$(printf '/Users/jdoe/x\n' | git hash-object -w --stdin)
+	git tag -a filetag -m release "$blob"
+	run "$AG" scan
+	has "if a remote has it, make a new tag instead"
+	lacks "amend or rebase"
+	lacks "filter-repo"
+}
+
 @test "scan marks a pushed commit in a mixed run" {
 	repo
 	commit a.txt /Users/jdoe/x

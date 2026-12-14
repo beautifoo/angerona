@@ -14,7 +14,7 @@ use std::error::Error;
 pub const IN_FILE: &str = "edit the file, then amend or rebase";
 const IN_AUTHOR: &str = "git rebase -i <base> --exec 'git commit --amend --no-edit --reset-author'";
 const IN_COMMITTER: &str = "with the right user.email set, git rebase -i <base> --exec 'git commit --amend --no-edit' (keeps the author)";
-pub const IN_TAG: &str = "re-create the tag, with the right user.email set: git tag -d <name> && git tag -a <name> <commit>";
+const IN_TAG: &str = "re-create the tag, with the right user.email set: git tag -d <name> && git tag -a <name> <commit>";
 const IN_MESSAGE: &str = "git rebase -i, reword";
 const IN_HEADER: &str =
     "make the commit again; for a merged signed tag, merge <tag>^{commit} instead";

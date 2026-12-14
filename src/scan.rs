@@ -1,5 +1,5 @@
 use crate::{
-    check::{Finding, IN_REF, IN_TAG, commit_findings, item_findings, tag_findings},
+    check::{Finding, IN_REF, commit_findings, item_findings, tag_findings},
     matcher::{Kind as HitKind, Matcher},
     push::{made_at, parents, read},
     repo,
@@ -134,10 +134,8 @@ fn findings(
             }
             Kind::Tag => {
                 let mut found = tag_findings(repo, id, m)?;
-                found
-                    .iter_mut()
-                    .filter(|f| f.hint == IN_TAG)
-                    .for_each(|f| f.hint = SCAN_TAG);
+                // Whatever a tag holds is fixed by re-creating the tag.
+                found.iter_mut().for_each(|f| f.hint = SCAN_TAG);
                 dated.push((made_at(o.kind, &o.data, hash), found));
                 stack.push((
                     gix::objs::TagRefIter::from_bytes(&o.data, hash).target_id()?,
