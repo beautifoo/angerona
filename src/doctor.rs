@@ -51,21 +51,6 @@ fn git_global_true(key: &str) -> bool {
         .is_some_and(|o| String::from_utf8_lossy(&o.stdout).trim() == "true")
 }
 
-// The addresses the emails file holds, lowercased and sorted; None when the
-// file is missing.
-#[cfg(feature = "github-emails")]
-fn saved_emails() -> Option<Vec<String>> {
-    let text = fs::read_to_string(details::emails_path()?).ok()?;
-    let mut emails: Vec<String> = text
-        .lines()
-        .map(|l| l.trim().to_lowercase())
-        .filter(|l| !l.is_empty() && !l.starts_with('#'))
-        .collect();
-    emails.sort();
-    emails.dedup();
-    Some(emails)
-}
-
 // Checks the git settings that keep your details out of pushes and prints each
 // problem with the command that fixes it. Exits 1 when there is a problem;
 // notes alone don't fail.
@@ -122,30 +107,6 @@ pub fn run() -> i32 {
         if key.contains('@') && !key.starts_with("key::") {
             problems += &format!(
                 "user.signingkey in {file} looks like an email, which signs commits with it as the key name; fix: set it to the key fingerprint\n"
-            );
-        }
-    }
-
-    #[cfg(feature = "github-emails")]
-    let saved = saved_emails();
-    #[cfg(feature = "github-emails")]
-    match setup::gh_emails() {
-        setup::Gh::Emails(mut now) => {
-            now.sort();
-            if saved.as_ref() != Some(&now) {
-                problems += "the emails file is missing or differs from your GitHub account's addresses; fix: angerona setup\n";
-            }
-        }
-        setup::Gh::Unavailable => {
-            notes +=
-                "gh is not available, so the emails file can't be checked against your account\n";
-        }
-        setup::Gh::NeedsScope => {
-            notes += "gh lacks the user:email scope, so the emails file can't be checked; run: gh auth refresh -h github.com -s user:email\n";
-        }
-        setup::Gh::Failed(first) => {
-            notes += &format!(
-                "gh could not list your emails ({first}), so the emails file can't be checked\n"
             );
         }
     }

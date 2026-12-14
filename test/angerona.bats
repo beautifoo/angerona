@@ -34,9 +34,6 @@ teardown() {
 has() { [[ $output == *"$1"* ]] || { echo "output lacks: $1"; return 1; }; }
 lacks() { [[ $output != *"$1"* ]] || { echo "output has: $1"; return 1; }; }
 
-# Skips a test of the GitHub emails, which only a build with that feature has.
-needs_github_emails() { [[ ${ANGERONA_FEATURES-} == *github-emails* ]] || skip "built without github-emails"; }
-
 # A repo r with the hook, pushing to the bare origin.git.
 repo() {
 	git init -q --bare "$BATS_TEST_TMPDIR/origin.git"
@@ -635,16 +632,8 @@ token_push() {
 	lacks token
 }
 
-# A bin dir holding only git and a fake gh that runs the given script body.
-fake_gh() {
-	mkdir -p "$BATS_TEST_TMPDIR/bin"
-	ln -sf "$(command -v git)" "$BATS_TEST_TMPDIR/bin/git"
-	printf '#!/bin/sh\n%s\n' "$1" >"$BATS_TEST_TMPDIR/bin/gh"
-	chmod +x "$BATS_TEST_TMPDIR/bin/gh"
-}
-
-# A bin dir holding only git: no gh on PATH.
-no_gh() {
+# A bin dir holding only git.
+only_git() {
 	mkdir -p "$BATS_TEST_TMPDIR/bin"
 	ln -sf "$(command -v git)" "$BATS_TEST_TMPDIR/bin/git"
 }
@@ -660,7 +649,7 @@ global_repo() {
 HOOK='f() { if command -v angerona >/dev/null 2>&1; then angerona check-push "$@"; else echo '\''angerona not found, push refused: put it on the PATH git gives this hook, or remove hook.angerona from your global git config'\'' >&2; return 1; fi; }; f'
 
 @test "setup writes the hook into the global config" {
-	no_gh
+	only_git
 	PATH=$BATS_TEST_TMPDIR/bin run "$AG" setup
 	[ "$status" -eq 0 ]
 	[ "$(git config --global hook.angerona.command)" = "$HOOK" ]
@@ -678,20 +667,20 @@ HOOK='f() { if command -v angerona >/dev/null 2>&1; then angerona check-push "$@
 }
 
 @test "setup sets the pre-push event" {
-	no_gh
+	only_git
 	PATH=$BATS_TEST_TMPDIR/bin run "$AG" setup
 	[ "$(git config --global hook.angerona.event)" = pre-push ]
 }
 
 @test "setup keeps the home path out of the global config" {
-	no_gh
+	only_git
 	PATH=$BATS_TEST_TMPDIR/bin run "$AG" setup
 	run grep -e /Users/ -e "$HOME" "$GIT_CONFIG_GLOBAL"
 	[ "$status" -eq 1 ]
 }
 
 @test "setup writes through a symlinked config" {
-	no_gh
+	only_git
 	printf '' >"$BATS_TEST_TMPDIR/real"
 	ln -s "$BATS_TEST_TMPDIR/real" "$BATS_TEST_TMPDIR/link"
 	export GIT_CONFIG_GLOBAL=$BATS_TEST_TMPDIR/link
@@ -701,7 +690,7 @@ HOOK='f() { if command -v angerona >/dev/null 2>&1; then angerona check-push "$@
 }
 
 @test "the hook line runs angerona from PATH" {
-	no_gh
+	only_git
 	PATH=$BATS_TEST_TMPDIR/bin run "$AG" setup
 	mkdir "$BATS_TEST_TMPDIR/ag"
 	ln -s "$AG" "$BATS_TEST_TMPDIR/ag/angerona"
@@ -713,62 +702,13 @@ HOOK='f() { if command -v angerona >/dev/null 2>&1; then angerona check-push "$@
 }
 
 @test "without angerona the push is refused" {
-	no_gh
+	only_git
 	PATH=$BATS_TEST_TMPDIR/bin run "$AG" setup
 	global_repo
 	commit a.txt hello
 	PATH=$BATS_TEST_TMPDIR/bin:/bin run git push origin main
 	[ "$status" -ne 0 ]
 	has "angerona not found, push refused"
-}
-
-@test "setup saves my GitHub emails privately" {
-	needs_github_emails
-	fake_gh 'printf "%s\n" Me@Personal.Example 1+me@users.noreply.github.com'
-	PATH=$BATS_TEST_TMPDIR/bin run "$AG" setup
-	[ "$(cat "$XDG_CONFIG_HOME/angerona/emails")" = me@personal.example ]
-}
-
-@test "the saved emails file is private" {
-	needs_github_emails
-	fake_gh 'printf "%s\n" Me@Personal.Example'
-	PATH=$BATS_TEST_TMPDIR/bin run "$AG" setup
-	f=$XDG_CONFIG_HOME/angerona/emails
-	[ -n "$(find "$f" -perm 600)" ]
-}
-
-@test "a saved email in a pushed file is refused" {
-	needs_github_emails
-	fake_gh 'printf "%s\n" Me@Personal.Example'
-	PATH=$BATS_TEST_TMPDIR/bin run "$AG" setup
-	repo
-	commit a.txt me@personal.example
-	run git push origin main
-	[ "$status" -eq 1 ]
-}
-
-@test "setup asks for the user:email scope" {
-	needs_github_emails
-	fake_gh 'echo "This API operation needs the \"user\" scope" >&2; exit 1'
-	PATH=$BATS_TEST_TMPDIR/bin run "$AG" setup
-	[ "$status" -eq 0 ]
-	has "run: gh auth refresh -h github.com -s user:email, then angerona setup again"
-}
-
-@test "setup without gh still writes the hook" {
-	needs_github_emails
-	no_gh
-	PATH=$BATS_TEST_TMPDIR/bin run "$AG" setup
-	[ "$status" -eq 0 ]
-	has "gh not available"
-}
-
-@test "setup writes only the hook" {
-	[[ ${ANGERONA_FEATURES-} != *github-emails* ]] || skip "built with github-emails"
-	fake_gh ": >'$BATS_TEST_TMPDIR/gh-called'"
-	PATH=$BATS_TEST_TMPDIR/bin run "$AG" setup
-	[ ! -e "$BATS_TEST_TMPDIR/gh-called" ]
-	[ ! -e "$XDG_CONFIG_HOME/angerona" ]
 }
 
 @test "scan of a clean repo passes" {
@@ -980,9 +920,8 @@ HOOK='f() { if command -v angerona >/dev/null 2>&1; then angerona check-push "$@
 	has "email bob@corp.example: tagger in 1 tag "
 }
 
-# A setup that doctor accepts: the hook from setup (and, built with
-# github-emails, its emails file), useConfigOnly, and angerona on PATH.
-# Needs fake_gh first.
+# A setup that doctor accepts: the hook from setup, useConfigOnly, and
+# angerona on PATH. Needs only_git first.
 good_setup() {
 	git config --global user.useConfigOnly true
 	PATH=$BATS_TEST_TMPDIR/bin "$AG" setup >/dev/null
@@ -990,25 +929,15 @@ good_setup() {
 }
 
 @test "doctor passes a good setup" {
-	fake_gh 'printf "%s\n" Me@Personal.Example'
+	only_git
 	good_setup
 	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
 	[ "$status" -eq 0 ]
 	lacks "problem:"
 }
 
-@test "doctor flags a stale emails file" {
-	needs_github_emails
-	fake_gh 'printf "%s\n" Me@Personal.Example'
-	good_setup
-	fake_gh 'printf "%s\n" Me@Personal.Example new@Other.Example'
-	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
-	[ "$status" -eq 1 ]
-	has "fix: angerona setup"
-}
-
 @test "doctor flags a missing useConfigOnly" {
-	fake_gh 'printf "%s\n" Me@Personal.Example'
+	only_git
 	good_setup
 	git config --global --unset user.useConfigOnly
 	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
@@ -1017,7 +946,7 @@ good_setup() {
 }
 
 @test "doctor flags a real global email" {
-	fake_gh 'printf "%s\n" Me@Personal.Example'
+	only_git
 	good_setup
 	git config --global user.email me@real.example
 	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
@@ -1026,7 +955,7 @@ good_setup() {
 }
 
 @test "doctor flags a signing key set as an email" {
-	fake_gh 'printf "%s\n" Me@Personal.Example'
+	only_git
 	good_setup
 	git config --global user.signingkey me@real.example
 	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
@@ -1035,7 +964,7 @@ good_setup() {
 }
 
 @test "doctor flags a signing key email in an included file" {
-	fake_gh 'printf "%s\n" Me@Personal.Example'
+	only_git
 	good_setup
 	git config --file "$BATS_TEST_TMPDIR/work.gitconfig" user.signingkey me@real.example
 	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
@@ -1044,7 +973,7 @@ good_setup() {
 }
 
 @test "doctor passes an SSH key given in full" {
-	fake_gh 'printf "%s\n" Me@Personal.Example'
+	only_git
 	good_setup
 	git config --global user.signingkey 'key::ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExample jdoe@jdoes-laptop'
 	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
@@ -1053,7 +982,7 @@ good_setup() {
 }
 
 @test "doctor takes yes for useConfigOnly" {
-	fake_gh 'printf "%s\n" Me@Personal.Example'
+	only_git
 	good_setup
 	git config --global user.useConfigOnly yes
 	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
@@ -1061,7 +990,7 @@ good_setup() {
 }
 
 @test "doctor flags a missing hook" {
-	fake_gh 'printf "%s\n" Me@Personal.Example'
+	only_git
 	good_setup
 	git config --global --unset hook.angerona.command
 	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
@@ -1070,7 +999,7 @@ good_setup() {
 }
 
 @test "doctor finds the hook in an included file" {
-	fake_gh 'printf "%s\n" Me@Personal.Example'
+	only_git
 	good_setup
 	git config --global --remove-section hook.angerona
 	GIT_CONFIG_GLOBAL=$BATS_TEST_TMPDIR/dots.gitconfig PATH=$BATS_TEST_TMPDIR/bin "$AG" setup >/dev/null
@@ -1081,7 +1010,7 @@ good_setup() {
 }
 
 @test "doctor flags a hook set only for some repos, from one of them" {
-	fake_gh 'printf "%s\n" Me@Personal.Example'
+	only_git
 	good_setup
 	git config --global --remove-section hook.angerona
 	GIT_CONFIG_GLOBAL=$BATS_TEST_TMPDIR/dots.gitconfig PATH=$BATS_TEST_TMPDIR/bin "$AG" setup >/dev/null
@@ -1095,7 +1024,7 @@ good_setup() {
 }
 
 @test "doctor flags a real email in an included file" {
-	fake_gh 'printf "%s\n" Me@Personal.Example'
+	only_git
 	good_setup
 	git config --global --unset user.email
 	git config --file "$BATS_TEST_TMPDIR/identity.gitconfig" user.email me@real.example
@@ -1106,7 +1035,7 @@ good_setup() {
 }
 
 @test "doctor reads useConfigOnly as a push from any repo does" {
-	fake_gh 'printf "%s\n" Me@Personal.Example'
+	only_git
 	good_setup
 	git config --global --unset user.useConfigOnly
 	git config --file "$BATS_TEST_TMPDIR/r.gitconfig" user.useConfigOnly true
@@ -1118,7 +1047,7 @@ good_setup() {
 }
 
 @test "doctor reports where angerona is found" {
-	fake_gh 'printf "%s\n" Me@Personal.Example'
+	only_git
 	good_setup
 	mkdir "$HOME/ag"
 	ln -s "$AG" "$HOME/ag/angerona"
@@ -1128,7 +1057,7 @@ good_setup() {
 }
 
 @test "doctor flags angerona missing from PATH" {
-	fake_gh 'printf "%s\n" Me@Personal.Example'
+	only_git
 	git config --global user.useConfigOnly true
 	PATH=$BATS_TEST_TMPDIR/bin "$AG" setup >/dev/null
 	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
@@ -1137,14 +1066,14 @@ good_setup() {
 }
 
 @test "doctor notes a weak login" {
-	fake_gh 'printf "%s\n" Me@Personal.Example'
+	only_git
 	good_setup
 	USER=dev PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
 	has "note: login dev is too common to match"
 }
 
 @test "doctor notes when no machine name is found" {
-	fake_gh 'printf "%s\n" Me@Personal.Example'
+	only_git
 	good_setup
 	ANGERONA_TEST_HOSTS= PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
 	has "note: no machine name found, so it is not checked"
@@ -1152,7 +1081,7 @@ good_setup() {
 
 @test "the machine name is found without a hostname program" {
 	unset ANGERONA_TEST_HOSTS
-	no_gh
+	only_git
 	if PATH=$BATS_TEST_TMPDIR/bin "$AG" doctor | grep -q "note: host .* is too short or common"; then
 		skip "this machine's name is too short or common to match"
 	fi
@@ -1165,7 +1094,7 @@ good_setup() {
 }
 
 @test "doctor with no identity says how to set one" {
-	fake_gh 'printf "%s\n" Me@Personal.Example'
+	only_git
 	good_setup
 	git config --global --unset user.email
 	mkdir -p "$BATS_TEST_TMPDIR/empty"
@@ -1174,7 +1103,7 @@ good_setup() {
 }
 
 @test "doctor suggests an includeIf that matches owner/repo remotes" {
-	fake_gh 'printf "%s\n" Me@Personal.Example'
+	only_git
 	good_setup
 	git config --global --remove-section includeIf.gitdir:/nonexistent/
 	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
@@ -1191,7 +1120,7 @@ good_setup() {
 }
 
 @test "doctor marks the repo's own email in its list" {
-	no_gh
+	only_git
 	good_setup
 	repo
 	git config user.email me@home.example
@@ -1201,7 +1130,7 @@ good_setup() {
 }
 
 @test "doctor lists the repo's own email set only in the repo" {
-	no_gh
+	only_git
 	good_setup
 	repo
 	git config user.email me@other.example
@@ -1211,7 +1140,7 @@ good_setup() {
 }
 
 @test "doctor does not list a noreply repo email" {
-	no_gh
+	only_git
 	good_setup
 	repo
 	git config user.email 2+other@users.noreply.github.com
@@ -1220,7 +1149,7 @@ good_setup() {
 }
 
 @test "doctor marks no email outside a repo" {
-	no_gh
+	only_git
 	good_setup
 	cd "$BATS_TEST_TMPDIR"
 	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
@@ -1228,7 +1157,7 @@ good_setup() {
 }
 
 @test "doctor ends with the scan reminder" {
-	fake_gh 'printf "%s\n" Me@Personal.Example'
+	only_git
 	good_setup
 	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
 	[ "${lines[${#lines[@]}-1]}" = "angerona: repos already public are not rechecked; run angerona scan in each" ]
