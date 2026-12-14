@@ -31,7 +31,7 @@ It must be useful to other developers, not only the owner. The first version pro
 ## Anti-goals
 
 - **Prompt fatigue.** If the hook asks on ordinary pushes (fork syncs, patches from others), people learn to answer y without reading, and the tool is worse than nothing. Every rule below that narrows what is flagged exists for this.
-- **Failing open by accident.** An error while walking or reading must never read as "nothing to check". The one deliberate pass-through is a machine without angerona installed, and it says so on every push.
+- **Failing open by accident.** An error while walking or reading must never read as "nothing to check". The one deliberate pass-through is a push where the hook can't find angerona on the PATH git gives it: a machine without angerona, or an app that doesn't get the shell's PATH, such as Xcode. The hook prints a note on each such push, which an app may not show.
 - **Leaking through angerona itself.** Lines it writes to the global config (often in a public dotfiles repo) hold no home path; its public check sends no credentials anywhere.
 - **Editing the user's config beyond what was asked.** Only `setup` writes the global config; the hook writes no config.
 
@@ -55,7 +55,7 @@ An address is noreply when its local part is `noreply` or `no-reply`, or its dom
 
 ### `angerona setup`
 
-Writes the pre-push hook into the global git config (git ≥ 2.54 config-based hooks: `hook.angerona.event = pre-push`, `hook.angerona.command = …`). The command line holds no home path: it runs bare `angerona`. When `angerona` is not on the PATH git gives the hook (from a terminal or an app), the line prints `angerona not found, push not checked: …` and lets the push through (decided 2026-12-14; from 2026-11-24 it refused the push). On macOS, apps started from the Dock, such as Xcode, get launchd's PATH, not the shell's, so their pushes go out unchecked.
+Writes the pre-push hook into the global git config (git ≥ 2.54 config-based hooks: `hook.angerona.event = pre-push`, `hook.angerona.command = …`). The command line holds no home path: it runs bare `angerona`. When `angerona` is not on the PATH git gives the hook (from a terminal or an app), the line prints `angerona not found, push not checked: …` and lets the push through (decided 2026-12-14; from 2026-11-24 it refused the push). On macOS, an app started from the Dock gets launchd's PATH, not the shell's, unless it loads the shell's environment itself (VS Code does, Xcode doesn't), so a push from such an app goes out unchecked.
 
 Setup never sets `parallel = true`. If the global config file is a symlink (dotfiles), setup writes through it rather than replacing it. If the first git on the PATH is older than 2.54 (or there is none), git would never run the hook, so setup writes nothing, says so, points at `angerona doctor` for the fix, and exits 1.
 
@@ -153,7 +153,7 @@ Checks and prints what to fix. It reads the global config with every plain `incl
 
 - The public check is a plain HTTP GET, not `git ls-remote` (credential leaks shown in testing).
 - Matching forms for home path, login and machine name above, and the noreply heuristic.
-- Fail closed on every internal error and on a missing binary.
+- Fail closed on every internal error; the one fail-open is angerona missing from the hook's PATH (2026-12-14).
 - Identities read from raw objects (mailmap would hide real emails).
 - `scan` applies the unpublished-commit rule for other people's emails to every commit, since going public publishes them all; a commit a remote-tracking ref reaches only gets another fix hint.
 - The public-check outcome table (public, private, can never be probed, passing failure) above.
@@ -162,7 +162,7 @@ Checks and prints what to fix. It reads the global config with every plain `incl
 - Short and generic logins get the machine-name floor.
 - No migration from the old hooks: nothing was released, and no machine runs them.
 - `doctor` reads the global config with its includes, from outside any repo (2026-11-25): it reported a hook kept in an included dotfiles file as missing, passed a real email set there, and read `useConfigOnly` with the `includeIf` of the repo it ran in.
-- Accepted and documented gaps: "internal" enterprise repos count as private, so emails pushed there are not checked; so does a public repo whose server answers the plain request with 401, 403 or 404, such as Gerrit's authenticated `/a/` URLs (`https://chromium.googlesource.com/a/chromium/src` answers 401); LFS content, compressed files (zip, gzip, images) and commits made on the forge's website are not checked; a commit already on a private remote and pushed to a public one is checked for your emails and paths but not for others' emails.
+- Accepted and documented gaps: "internal" enterprise repos count as private, so emails pushed there are not checked; so does a public repo whose server answers the plain request with 401, 403 or 404, such as Gerrit's authenticated `/a/` URLs (`https://chromium.googlesource.com/a/chromium/src` answers 401); LFS content, compressed files (zip, gzip, images) and commits made on the forge's website are not checked; a commit already on a private remote and pushed to a public one is checked for your emails and paths but not for others' emails; a push from an app that doesn't get the shell's PATH, such as Xcode, or from a machine without angerona, is not checked.
 - ADR 0001 (one hook name per event) no longer applies: there is one hook. Mark it superseded.
 
 ## Left to the builder

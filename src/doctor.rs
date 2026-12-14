@@ -161,7 +161,8 @@ fn report(problems: &str, notes: &str, found: Option<String>) {
         println!("angerona: no problems found");
     }
     // Only this shell's PATH is checked here: an app started from the macOS
-    // Dock gets launchd's, so its pushes aren't checked (see the README).
+    // Dock that doesn't load the shell's environment, such as Xcode, gets
+    // launchd's, so its pushes aren't checked (see the README).
     if let Some(path) = found {
         println!(
             "angerona: pushes from this shell find angerona at {}",

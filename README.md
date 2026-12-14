@@ -47,8 +47,9 @@ This writes one pre-push hook into your global git config
 home path, so it is safe in a public dotfiles repo. It runs `angerona` from
 the PATH git gives the hook. Where angerona isn't on that PATH, as on a
 machine without it, the hook lets the push through unchecked, with a note.
-On macOS, apps started from the Dock, such as Xcode, don't get your shell's
-PATH, so their pushes aren't checked.
+On macOS, some apps started from the Dock, such as Xcode, don't get your
+shell's PATH, so their pushes aren't checked. Others, such as VS Code, load
+your shell's environment and are checked.
 
 Then check your git settings:
 
