@@ -1533,3 +1533,16 @@ good_setup() {
 	has "hook.angerona.command in $BATS_TEST_TMPDIR/old.gitconfig is not the line angerona setup writes, so a push it applies to may go unchecked; fix: remove it there, then angerona setup"
 	lacks "missing"
 }
+
+@test "scan merges an address in any letter case" {
+	repo
+	printf 'one\n' >a.txt
+	git add a.txt
+	GIT_AUTHOR_EMAIL=me@home.example git commit -qm one
+	printf 'two\n' >b.txt
+	git add b.txt
+	GIT_AUTHOR_EMAIL=Me@Home.example git commit -qm two
+	run "$AG" scan
+	has "email me@home.example: author in 2 commits"
+	lacks "Me@Home.example"
+}

@@ -179,9 +179,9 @@ fn findings(
     Ok((history, current))
 }
 
-// One address as the commit and tag identities name it: per field, how many
-// commits or tags, and the first and last object in the order scan lists
-// them: newest first, as git log does.
+// One address, in any letter case, as the commit and tag identities name it:
+// per field, how many commits or tags, and the newest (first) and oldest
+// (last) object, as scan lists them.
 struct Group {
     email: String,
     mine: bool,
@@ -204,6 +204,8 @@ fn group(all: Vec<Finding>, v: &Verdict) -> (Vec<Finding>, Vec<Group>) {
             plain.push(f);
             continue;
         };
+        // One line per address in any letter case, as the matcher reads it.
+        let email = email.to_lowercase();
         let mine = v.yours(&email);
         let Some((kind, hash, field)) = f.ident else {
             plain.push(f);
