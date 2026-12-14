@@ -646,7 +646,7 @@ global_repo() {
 	git remote add origin "$BATS_TEST_TMPDIR/origin.git"
 }
 
-HOOK='f() { if command -v angerona >/dev/null 2>&1; then angerona check-push "$@"; else echo '\''angerona not found, push refused: put it on the PATH git gives this hook, or remove hook.angerona from your global git config'\'' >&2; return 1; fi; }; f'
+HOOK='f() { if command -v angerona >/dev/null 2>&1; then angerona check-push "$@"; else echo '\''angerona not found, push not checked: put it on the PATH git gives this hook'\'' >&2; fi; }; f'
 
 @test "setup writes the hook into the global config" {
 	only_git
@@ -701,14 +701,15 @@ HOOK='f() { if command -v angerona >/dev/null 2>&1; then angerona check-push "$@
 	has "this push names you"
 }
 
-@test "without angerona the push is refused" {
+@test "without angerona the push goes through unchecked, with a note" {
 	only_git
 	PATH=$BATS_TEST_TMPDIR/bin run "$AG" setup
 	global_repo
-	commit a.txt hello
+	commit a.txt /Users/jdoe/x
 	PATH=$BATS_TEST_TMPDIR/bin:/bin run git push origin main
-	[ "$status" -ne 0 ]
-	has "angerona not found, push refused"
+	[ "$status" -eq 0 ]
+	has "angerona not found, push not checked: put it on the PATH git gives this hook"
+	[ "$(git --git-dir="$BATS_TEST_TMPDIR/origin.git" rev-parse main)" = "$(git rev-parse HEAD)" ]
 }
 
 @test "scan of a clean repo passes" {
@@ -1086,13 +1087,13 @@ good_setup() {
 	has "pushes from this shell find angerona at ~/ag/angerona"
 }
 
-@test "doctor flags angerona missing from PATH" {
+@test "doctor notes angerona missing from PATH" {
 	only_git
 	git config --global user.useConfigOnly true
 	PATH=$BATS_TEST_TMPDIR/bin "$AG" setup >/dev/null
 	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
-	[ "$status" -eq 1 ]
-	has "angerona is not on your PATH, so the hook refuses every push; fix: add the folder that holds angerona to your PATH"
+	[ "$status" -eq 0 ]
+	has "angerona: note: angerona is not on your PATH, so the hook checks no push from this shell; fix: add the folder that holds angerona to your PATH"
 }
 
 @test "doctor notes a weak login" {

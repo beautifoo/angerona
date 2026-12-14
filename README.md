@@ -46,17 +46,9 @@ This writes one pre-push hook into your global git config
 (`hook.angerona.event` and `hook.angerona.command`). The hook line holds no
 home path, so it is safe in a public dotfiles repo. It runs `angerona` from
 the PATH git gives the hook. Where angerona isn't on that PATH, as on a
-machine without it, the hook refuses the push, so nothing goes out unchecked:
-install angerona there, or remove the two `hook.angerona` lines.
-
+machine without it, the hook lets the push through unchecked, with a note.
 On macOS, apps started from the Dock, such as Xcode, don't get your shell's
-PATH. Give them one that holds angerona's folder (Homebrew's is shown; for a
-cargo install, add the full path of `~/.cargo/bin`, since launchd doesn't
-expand `~`), then restart your Mac:
-
-```sh
-sudo launchctl config user path /opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin
-```
+PATH, so their pushes aren't checked.
 
 Then check your git settings:
 
@@ -194,6 +186,8 @@ Exit 0 means nothing found, 1 means findings or an error.
 - Anything that skips the hook: `--no-verify`, a git older than 2.54, a
   config that switches the hook off, or any tool that writes to the remote
   without git.
+- A push from an app that doesn't get your shell's PATH, such as Xcode, or
+  from a machine without angerona: the hook lets it through unchecked.
 
 ## Tests
 

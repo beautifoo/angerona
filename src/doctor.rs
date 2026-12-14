@@ -59,7 +59,7 @@ pub fn run() -> i32 {
     let mut notes = String::new();
     check_gits(&mut problems, &mut notes);
     check_identity(&mut problems, &mut notes);
-    let found = check_hook(&mut problems);
+    let found = check_hook(&mut problems, &mut notes);
     let machine = details::machine();
     check_signing_key(&machine, &mut problems);
     let details = details::discover(&machine);
@@ -101,7 +101,7 @@ fn check_identity(problems: &mut String, notes: &mut String) {
 
 // The hook lines setup writes, and angerona where the hook line looks for it.
 // Returns where this shell finds angerona.
-fn check_hook(problems: &mut String) -> Option<String> {
+fn check_hook(problems: &mut String, notes: &mut String) -> Option<String> {
     let hook = git_global("hook.angerona.command") == Some(setup::hook_command())
         && git_global("hook.angerona.event").as_deref() == Some("pre-push");
     if !hook {
@@ -117,7 +117,7 @@ fn check_hook(problems: &mut String) -> Option<String> {
         .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
         .filter(|p| !p.is_empty());
     if found.is_none() {
-        *problems += "angerona is not on your PATH, so the hook refuses every push; fix: add the folder that holds angerona to your PATH\n";
+        *notes += "angerona is not on your PATH, so the hook checks no push from this shell; fix: add the folder that holds angerona to your PATH\n";
     }
     found
 }
@@ -160,8 +160,8 @@ fn report(problems: &str, notes: &str, found: Option<String>) {
     if problems.is_empty() {
         println!("angerona: no problems found");
     }
-    // Only this shell's PATH is known here: an app started from the macOS Dock
-    // gets launchd's, which no process can read (see the README).
+    // Only this shell's PATH is checked here: an app started from the macOS
+    // Dock gets launchd's, so its pushes aren't checked (see the README).
     if let Some(path) = found {
         println!(
             "angerona: pushes from this shell find angerona at {}",

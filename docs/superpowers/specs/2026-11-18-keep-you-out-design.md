@@ -55,7 +55,7 @@ An address is noreply when its local part is `noreply` or `no-reply`, or its dom
 
 ### `angerona setup`
 
-Writes the pre-push hook into the global git config (git ≥ 2.54 config-based hooks: `hook.angerona.event = pre-push`, `hook.angerona.command = …`). The command line holds no home path: it runs bare `angerona`. When `angerona` is not on the PATH git gives the hook (from a terminal or an app), the line prints `angerona not found, push refused: …` and exits 1, so no push goes out unchecked (decided 2026-11-24; it used to let the push through with a note). Putting angerona on that PATH is the machine's setup, not angerona's: a machine that gets the global config through dotfiles needs angerona or the hook lines removed, and on macOS, apps started from the Dock get launchd's PATH, which `sudo launchctl config user path …` and a reboot change.
+Writes the pre-push hook into the global git config (git ≥ 2.54 config-based hooks: `hook.angerona.event = pre-push`, `hook.angerona.command = …`). The command line holds no home path: it runs bare `angerona`. When `angerona` is not on the PATH git gives the hook (from a terminal or an app), the line prints `angerona not found, push not checked: …` and lets the push through (decided 2026-12-14; from 2026-11-24 it refused the push). On macOS, apps started from the Dock, such as Xcode, get launchd's PATH, not the shell's, so their pushes go out unchecked.
 
 Setup never sets `parallel = true`. If the global config file is a symlink (dotfiles), setup writes through it rather than replacing it. If the first git on the PATH is older than 2.54 (or there is none), git would never run the hook, so setup writes nothing, says so, points at `angerona doctor` for the fix, and exits 1.
 
@@ -100,7 +100,7 @@ Checks and prints what to fix. It reads the global config with every plain `incl
 - The global `user.email` is a noreply address; lists every email angerona found and where.
 - In a repo with its own email, marks it in that list as never reported there (see the repo's own email under Emails); one set only in the repo's own config is added to the list with that mark, unless it is a noreply address.
 - The hook is installed in the global config or a file it includes, git is ≥ 2.54.
-- angerona is on the PATH doctor runs with (the PATH the hook gets for pushes from that shell); missing is a problem.
+- angerona is on the PATH doctor runs with (the PATH the hook gets for pushes from that shell); missing is a note.
 - `user.signingkey` (or gpg's default key) is not an email address (a GPG key given as an email embeds that email in every signature); suggest the fingerprint.
 - A machine name was found and is unique enough to match (see above); none found is a note.
 - A reminder to turn on the forge's email privacy setting (GitHub "Keep my email addresses private"), since commits made on the website never pass through the hook.
@@ -139,7 +139,8 @@ Checks and prints what to fix. It reads the global config with every plain `incl
 - The login as a branch prefix is a personal detail.
 - Added lines only in the hook; whole history and files in `scan`.
 - On a finding: `Push anyway? [y/N]`; without a terminal, block, say to fix the lines and push again, and that only a person should push past it with `--no-verify` (2026-11-19).
-- Missing binary: refuse the push (2026-11-24; it used to warn and push).
+- Superseded by the next line: missing binary, refuse the push (2026-11-24; it used to warn and push).
+- Missing binary: let the push through unchecked, with a note (2026-12-14). Refusing it stopped every push from an app that doesn't get the shell's PATH, such as Xcode, and the launchd fix (`sudo launchctl config user path` and a restart) is reported not to work on macOS 26 and later.
 - Generic machine name: `doctor` tells you.
 - `doctor` does not search the disk for public repos; one closing line instead.
 - `scan` reports only.
