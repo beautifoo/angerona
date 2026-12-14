@@ -13,7 +13,6 @@ mod text;
 mod tty;
 mod verdict;
 
-use public::Visibility;
 use std::{
     env,
     io::{self, Read},
@@ -50,18 +49,11 @@ fn check_push(remote: &str, url: &str) -> i32 {
     if repo.common_dir().join("info/grafts").exists() || env::var_os("GIT_GRAFT_FILE").is_some() {
         fail("this repo has grafts, which gix ignores");
     }
-    // A URL that can't be probed, or a failure to ask, is checked as public.
-    // A private one is still checked for the home path, login and machine
-    // name, which mean nothing off this machine; emails only when public.
-    let (public, advert) = match public::probe(url) {
-        Visibility::Private => (false, None),
-        Visibility::Public(ids) if !ids.is_empty() => (true, Some(ids)),
-        Visibility::Unprobeable => (ask_if_public(url), None),
-        _ => (true, None),
-    };
-    let held = push::held(&repo, remote, url, public, advert);
-    let (m, v) = matcher_and_verdict(Mode::Push { public });
-    let mut found = push::outgoing(&repo, &refs, &held)
+    let target = push::resolve(&repo, remote, url, ask_if_public);
+    let (m, v) = matcher_and_verdict(Mode::Push {
+        public: target.public,
+    });
+    let mut found = push::outgoing(&repo, &refs, &target.held)
         .and_then(|out| check::push_findings(&repo, &out, &refs, &m))
         .unwrap_or_else(|e| {
             // Only the range the push sends: git backfill alone fetches the

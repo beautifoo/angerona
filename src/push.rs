@@ -1,4 +1,7 @@
-use crate::{identity::TAG_SIGNATURES, public::without_credentials};
+use crate::{
+    identity::TAG_SIGNATURES,
+    public::{self, Visibility, without_credentials},
+};
 use gix::{
     ObjectId,
     objs::{CommitRefIter, Kind, TagRefIter},
@@ -86,6 +89,32 @@ pub fn may_ask(url: &str) -> bool {
     !encoded && !helper
 }
 
+// Where a push goes: whether it is public, and what it already holds.
+pub struct Remote {
+    pub public: bool,
+    pub held: Vec<ObjectId>,
+}
+
+// A URL that can't be probed is asked about; a failure to ask, or to probe,
+// is checked as public. A private one is still checked for the home path,
+// login and machine name, which mean nothing off this machine; emails only
+// when public.
+pub fn resolve(
+    repo: &gix::Repository,
+    remote: &str,
+    url: &str,
+    ask: impl FnOnce(&str) -> bool,
+) -> Remote {
+    let (public, advert) = match public::probe(url) {
+        Visibility::Private => (false, None),
+        Visibility::Public(ids) if !ids.is_empty() => (true, Some(ids)),
+        Visibility::Unprobeable => (ask(url), None),
+        _ => (true, None),
+    };
+    let held = held(repo, remote, url, public, advert);
+    Remote { public, held }
+}
+
 // The objects the remote holds, and this repo has: the ids the public check
 // was given; else, for a public push, the remote's refs, listed over the push
 // transport at the URL git gives, which git has already rewritten, so it
@@ -93,7 +122,7 @@ pub fn may_ask(url: &str) -> bool {
 // A private push never connects: it could ask for a password or hang. If all
 // of them fail, nothing is held, and each pushed ref's whole history is
 // scanned.
-pub fn held(
+fn held(
     repo: &gix::Repository,
     remote: &str,
     url: &str,
