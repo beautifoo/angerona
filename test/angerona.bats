@@ -478,14 +478,38 @@ reftable_repo() {
 	reftable_repo
 	run git push origin main
 	[ "$status" -ne 0 ]
-	has "this repo keeps its refs as reftable, which angerona can't read"
+	has "this repo keeps its refs as reftable or outside its git folder, which angerona can't read"
 }
 
 @test "scan of a reftable repo says it can't read it" {
 	reftable_repo
 	run "$AG" scan
 	[ "$status" -eq 1 ]
-	has "this repo keeps its refs as reftable, which angerona can't read"
+	has "this repo keeps its refs as reftable or outside its git folder, which angerona can't read"
+}
+
+# git writes the URI form when GIT_REFERENCE_BACKEND names a place.
+@test "a push from a repo with reftable refs elsewhere is refused" {
+	git init -q --bare "$BATS_TEST_TMPDIR/origin.git"
+	mkdir "$BATS_TEST_TMPDIR/refs"
+	GIT_REFERENCE_BACKEND="reftable://$BATS_TEST_TMPDIR/refs" git init -q "$BATS_TEST_TMPDIR/r"
+	cd "$BATS_TEST_TMPDIR/r"
+	git remote add origin "$BATS_TEST_TMPDIR/origin.git"
+	git config hook.angerona.event pre-push
+	git config hook.angerona.command "$AG check-push"
+	commit a.txt hello
+	run git push origin main
+	[ "$status" -ne 0 ]
+	has "which angerona can't read"
+}
+
+# git reads extensions only from the repo's own config.
+@test "a global extensions.refStorage doesn't refuse a files repo" {
+	repo
+	git config --global extensions.refStorage reftable
+	commit a.txt hello
+	run git push origin main
+	[ "$status" -eq 0 ]
 }
 
 @test "a deletion-only push passes" {

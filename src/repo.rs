@@ -68,14 +68,25 @@ pub fn partial(repo: &gix::Repository) -> bool {
     promisor || config.string("extensions.partialclone").is_some()
 }
 
-// Said when the repo keeps its refs as reftable: gix reads only the files
-// store, so it would see no refs, or the wrong ones.
-pub const REFTABLE: &str = "this repo keeps its refs as reftable, which angerona can't read";
+// Said when the refs are not in the files store of the git folder, the only
+// place gix reads them: it would see no refs, or the wrong ones.
+pub const REFTABLE: &str =
+    "this repo keeps its refs as reftable or outside its git folder, which angerona can't read";
 
+// Whether the refs are anywhere but the git folder's files store. Like git,
+// it reads extensions.refStorage from the repo's own config only, and lets
+// GIT_REFERENCE_BACKEND override it; a value can also be a URI such as
+// reftable://<path> or files://<path>.
 pub fn reftable(repo: &gix::Repository) -> bool {
-    repo.config_snapshot()
-        .string("extensions.refStorage")
-        .is_some_and(|s| s.eq_ignore_ascii_case(b"reftable"))
+    let storage = std::env::var("GIT_REFERENCE_BACKEND").ok().or_else(|| {
+        repo.config_snapshot()
+            .plumbing()
+            .string_filter("extensions.refStorage", |meta| {
+                meta.source == gix::config::Source::Local
+            })
+            .map(|s| s.to_string())
+    });
+    storage.is_some_and(|s| !s.eq_ignore_ascii_case("files"))
 }
 
 // The repository git would use in dir, with every config source but the git

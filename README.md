@@ -203,9 +203,9 @@ Exit 0 means nothing found, 1 means findings or an error.
   without git.
 - A push from an app that doesn't get your shell's PATH, such as Xcode, or
   from a machine without angerona: the hook lets it through unchecked.
-- A repo that keeps its refs as reftable (`git init --ref-format=reftable`):
-  angerona can't read its refs, so the hook refuses its pushes and `scan`
-  stops.
+- A repo that keeps its refs as reftable (`git init --ref-format=reftable`)
+  or outside its git folder: angerona can't read its refs, so the hook
+  refuses its pushes and `scan` stops.
 
 ## Tests
 
