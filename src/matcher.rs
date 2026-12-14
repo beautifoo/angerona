@@ -91,7 +91,11 @@ impl Matcher {
         if let Some(l) = &d.raw_login {
             let l = regex::escape(l);
             home.push(format!("({SEP}?(?:Users|home){SEP}+{l}){PATH_END}"));
-            home.push(format!("(~{l}){SEP}"));
+        }
+        // A weak login's ~<login>/ is so short or common that other text, or
+        // compressed bytes, spell it by chance: only a strong login has it.
+        if let Some(l) = &d.login {
+            home.push(format!("(~{}){SEP}", regex::escape(l)));
         }
         // Matched as written, so an apostrophe or accent in the address still counts. The
         // whole-address check happens in whole_address, so no text is consumed here. The
@@ -357,6 +361,31 @@ mod tests {
         let text = "/Users/jdoe\nx\n/Users/jdoe /Users/jdoe\n\n\n/Users/jdoe\n";
         let lines: Vec<_> = matcher().find(text).iter().map(|h| h.line).collect();
         assert_eq!(lines, vec![1, 3, 3, 6]);
+    }
+
+    // A login too short or common to match, as discover leaves it.
+    fn weak_login_matcher() -> Matcher {
+        Matcher::new(
+            &Details {
+                emails: vec![],
+                home: None,
+                raw_login: Some("ab".into()),
+                login: None,
+                hosts: vec![],
+                weak: vec![],
+            },
+            &[],
+        )
+    }
+
+    #[test]
+    fn a_weak_login_has_no_tilde_form() {
+        assert!(weak_login_matcher().find("see ~ab/notes\n").is_empty());
+    }
+
+    #[test]
+    fn a_weak_login_keeps_its_home_path() {
+        assert_eq!(weak_login_matcher().find("/Users/ab/x\n").len(), 1);
     }
 
     #[test]
