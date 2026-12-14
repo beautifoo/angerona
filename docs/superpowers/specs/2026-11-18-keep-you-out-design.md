@@ -141,6 +141,7 @@ Checks and prints what to fix. It reads the global config with every plain `incl
 - On a finding: `Push anyway? [y/N]`; without a terminal, block, say to fix the lines and push again, and that only a person should push past it with `--no-verify` (2026-11-19).
 - Superseded by the next line: missing binary, refuse the push (2026-11-24; it used to warn and push).
 - Missing binary: let the push through unchecked, with a note (2026-12-14). Refusing it stopped every push from an app that doesn't get the shell's PATH, such as Xcode, and the launchd fix (`sudo launchctl config user path` and a restart) is reported not to work on macOS 26 and later.
+- A repo that keeps its refs as reftable is refused by the hook and by `scan` (2026-12-14): gix 0.90 reads only the files ref store, so it saw no remote-tracking refs, or a decoy file as a ref, and gave wrong answers.
 - Generic machine name: `doctor` tells you.
 - `doctor` does not search the disk for public repos; one closing line instead.
 - `scan` reports only.

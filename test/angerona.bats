@@ -463,6 +463,31 @@ push_unchecked() {
 	[ "$status" -eq 0 ]
 }
 
+# A repo r that keeps its refs as reftable, which gix can't read.
+reftable_repo() {
+	git init -q --bare "$BATS_TEST_TMPDIR/origin.git"
+	git init -q --ref-format=reftable "$BATS_TEST_TMPDIR/r"
+	cd "$BATS_TEST_TMPDIR/r"
+	git remote add origin "$BATS_TEST_TMPDIR/origin.git"
+	git config hook.angerona.event pre-push
+	git config hook.angerona.command "$AG check-push"
+	commit a.txt hello
+}
+
+@test "a push from a reftable repo is refused" {
+	reftable_repo
+	run git push origin main
+	[ "$status" -ne 0 ]
+	has "this repo keeps its refs as reftable, which angerona can't read"
+}
+
+@test "scan of a reftable repo says it can't read it" {
+	reftable_repo
+	run "$AG" scan
+	[ "$status" -eq 1 ]
+	has "this repo keeps its refs as reftable, which angerona can't read"
+}
+
 @test "a deletion-only push passes" {
 	repo
 	commit a.txt /Users/jdoe/x

@@ -68,6 +68,16 @@ pub fn partial(repo: &gix::Repository) -> bool {
     promisor || config.string("extensions.partialclone").is_some()
 }
 
+// Said when the repo keeps its refs as reftable: gix reads only the files
+// store, so it would see no refs, or the wrong ones.
+pub const REFTABLE: &str = "this repo keeps its refs as reftable, which angerona can't read";
+
+pub fn reftable(repo: &gix::Repository) -> bool {
+    repo.config_snapshot()
+        .string("extensions.refStorage")
+        .is_some_and(|s| s.eq_ignore_ascii_case(b"reftable"))
+}
+
 // The repository git would use in dir, with every config source but the git
 // binary's own, which only running git can find.
 pub fn open(dir: &Path) -> Result<gix::Repository, Box<dyn Error>> {
