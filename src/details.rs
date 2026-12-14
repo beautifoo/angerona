@@ -89,6 +89,29 @@ fn command_line(program: &str, args: &[&str]) -> Option<String> {
     (out.status.success() && !line.is_empty()).then_some(line)
 }
 
+// The system config file git itself reads. Its build picks the place
+// (Homebrew's git reads /opt/homebrew/etc/gitconfig), and GIT_CONFIG_SYSTEM
+// moves it. None when git names none: the file is missing or empty.
+fn git_system_config() -> Option<PathBuf> {
+    let out = Command::new("git")
+        .args([
+            "config",
+            "--system",
+            "--list",
+            "--show-origin",
+            "--name-only",
+            "-z",
+        ])
+        .output()
+        .ok()?;
+    let text = String::from_utf8(out.stdout).ok()?;
+    let origin = text.split('\0').next()?;
+    origin
+        .strip_prefix("file:")
+        .filter(|path| !path.is_empty())
+        .map(PathBuf::from)
+}
+
 // Reads the machine's home, login, host names, emails and git config paths.
 // ComputerName is never read: it is often a plain name or phrase.
 pub fn machine() -> Machine {
@@ -134,8 +157,9 @@ pub fn machine() -> Machine {
 
     let mut config_files = Vec::new();
     if env::var_os("GIT_CONFIG_NOSYSTEM").is_none() {
-        let system =
-            env::var_os("GIT_CONFIG_SYSTEM").map_or(PathBuf::from("/etc/gitconfig"), PathBuf::from);
+        let system = git_system_config().unwrap_or_else(|| {
+            env::var_os("GIT_CONFIG_SYSTEM").map_or(PathBuf::from("/etc/gitconfig"), PathBuf::from)
+        });
         config_files.push(system);
     }
     if let Some(global) = env::var_os("GIT_CONFIG_GLOBAL") {

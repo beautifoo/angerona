@@ -1040,6 +1040,18 @@ good_setup() {
 	has "~/oldbin/git (git version 2.39.5) skips config hooks"
 }
 
+# A git built with its own prefix, as Homebrew's is, reads a system file that
+# is not /etc/gitconfig. The wrapper has its own folder: writing through
+# only_git's symlink would overwrite the real git.
+@test "the system config is the file git itself reads" {
+	git config --file "$BATS_TEST_TMPDIR/sys.gitconfig" user.email me@system.example
+	mkdir -p "$BATS_TEST_TMPDIR/sysbin"
+	printf '#!/bin/sh\nGIT_CONFIG_SYSTEM=%s exec %s "$@"\n' "$BATS_TEST_TMPDIR/sys.gitconfig" "$(command -v git)" >"$BATS_TEST_TMPDIR/sysbin/git"
+	chmod +x "$BATS_TEST_TMPDIR/sysbin/git"
+	run env -u GIT_CONFIG_NOSYSTEM PATH="$BATS_TEST_TMPDIR/sysbin:$PATH" "$AG" doctor
+	has "  me@system.example ($BATS_TEST_TMPDIR/sys.gitconfig)"
+}
+
 @test "doctor passes an SSH key given in full" {
 	only_git
 	good_setup
