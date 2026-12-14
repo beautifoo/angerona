@@ -445,6 +445,16 @@ push_unchecked() {
 	has "note: not asking private file://~/origin.git what it holds"
 }
 
+# git ignores the host of a file:// URL, so the push works.
+@test "the private-push note shows a file:// remote with a host as ~" {
+	repo
+	git init -q --bare "$HOME/origin.git"
+	git remote set-url origin "file://localhost$HOME/origin.git"
+	commit a.txt hello
+	ANGERONA_TEST_VISIBILITY=private run git push origin main
+	has "note: not asking private file://localhost~/origin.git what it holds"
+}
+
 @test "my email to a private remote passes" {
 	repo
 	printf 'hello\n' >a.txt
@@ -1087,6 +1097,13 @@ good_setup() {
 	chmod +x "$HOME/oldbin/git"
 	PATH=$HOME/oldbin:$PATH run "$AG" doctor
 	has "~/oldbin/git (git version 2.39.5) skips config hooks"
+}
+
+@test "doctor shows the home folder itself as ~" {
+	printf '#!/bin/sh\necho "git version 2.39.5"\n' >"$HOME/git"
+	chmod +x "$HOME/git"
+	PATH=$HOME:$PATH run "$AG" doctor
+	has " before ~ on PATH"
 }
 
 # A git built with its own prefix, as Homebrew's is, reads a system file that

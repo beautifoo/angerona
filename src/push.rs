@@ -143,10 +143,14 @@ fn held(
         } else {
             "not asking private"
         };
-        // A local remote's path may hold the home folder: shown as ~.
+        // A local remote's path may hold the home folder: shown as ~. git
+        // ignores the host of a file:// URL, so the path starts at its slash.
         let shown = without_credentials(url);
         let shown = match shown.strip_prefix("file://") {
-            Some(path) => format!("file://{}", tilde(path)),
+            Some(rest) => {
+                let (host, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
+                format!("file://{host}{}", tilde(path))
+            }
             None => tilde(&shown),
         };
         eprintln!("angerona: note: {why} {shown} what it holds, scanning the whole history");

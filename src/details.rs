@@ -69,7 +69,10 @@ fn home_dir() -> Option<PathBuf> {
 pub fn tilde(path: &str) -> String {
     let home = env::var("HOME").unwrap_or_default();
     let home = home.trim_end_matches('/');
-    match path.strip_prefix(home).filter(|rest| rest.starts_with('/')) {
+    match path
+        .strip_prefix(home)
+        .filter(|rest| rest.is_empty() || rest.starts_with('/'))
+    {
         Some(rest) if !home.is_empty() => format!("~{rest}"),
         _ => path.to_string(),
     }
