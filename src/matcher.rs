@@ -172,16 +172,17 @@ impl Matcher {
         found.sort_by_key(|(a, b, _)| (*a, std::cmp::Reverse(*b)));
         let mut hits: Vec<Hit> = vec![];
         let mut end = 0;
+        // Hits come sorted by start, so each line count carries on from the
+        // last hit's: one pass over the text, not one per hit.
+        let (mut line, mut counted) = (1, 0);
         for (a, b, kind) in found {
             if a < end {
                 continue;
             }
             end = b;
-            hits.push(Hit::new(
-                text[..a].matches('\n').count() + 1,
-                kind,
-                text[a..b].to_string(),
-            ));
+            line += text[counted..a].matches('\n').count();
+            counted = a;
+            hits.push(Hit::new(line, kind, text[a..b].to_string()));
         }
         hits
     }
@@ -349,6 +350,13 @@ mod tests {
     #[test]
     fn lines_are_counted() {
         assert_eq!(matcher().find("a\nb\n/Users/jdoe\n")[0].line, 3);
+    }
+
+    #[test]
+    fn lines_are_counted_for_every_hit() {
+        let text = "/Users/jdoe\nx\n/Users/jdoe /Users/jdoe\n\n\n/Users/jdoe\n";
+        let lines: Vec<_> = matcher().find(text).iter().map(|h| h.line).collect();
+        assert_eq!(lines, vec![1, 3, 3, 6]);
     }
 
     #[test]
