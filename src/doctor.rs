@@ -131,9 +131,12 @@ fn check_hook(
         }
     }
 
-    // The hook line's own lookup, under the PATH this shell gives it.
+    // The hook line's own lookup, under the PATH this shell gives it. From /,
+    // as no repo's top: the hook runs from each repo's, where a relative
+    // PATH entry finds angerona only by chance.
     let found = Command::new("/bin/sh")
         .args(["-c", "command -v angerona"])
+        .current_dir("/")
         .output()
         .ok()
         .filter(|o| o.status.success())

@@ -1546,3 +1546,14 @@ good_setup() {
 	has "email me@home.example: author in 2 commits"
 	lacks "Me@Home.example"
 }
+
+# The hook runs from each repo's top, where a relative PATH entry finds
+# angerona only by chance.
+@test "doctor counts only an absolute PATH entry for angerona" {
+	only_git
+	good_setup
+	cd "$BATS_TEST_TMPDIR"
+	PATH=bin run "$AG" doctor
+	has "angerona is not on your PATH"
+	lacks "pushes from this shell find angerona at"
+}
