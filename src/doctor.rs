@@ -100,19 +100,27 @@ fn check_hook(
     problems: &mut String,
     notes: &mut String,
 ) -> Option<String> {
-    if git_global("hook.angerona.command").is_none()
-        || git_global("hook.angerona.event").as_deref() != Some("pre-push")
-    {
+    // Missing only when git has no command at all: an empty one is set, and
+    // the file that sets it is named below.
+    let command_set =
+        git_global_config(&["--get", "hook.angerona.command"]).is_some_and(|o| o.status.success());
+    if !command_set || git_global("hook.angerona.event").as_deref() != Some("pre-push") {
         *problems += "the pre-push hook is missing (hook.angerona.command, hook.angerona.event); fix: angerona setup\n";
     }
-    // Every file's command, includeIf ones too: one that isn't setup's line
-    // replaces it for the pushes that file applies to, and setup can't fix
-    // a file it doesn't write.
-    for (value, file) in details::config_values(&machine.config_files, "hook.angerona.command") {
-        if value != setup::hook_command() {
+    // Every file's command, includeIf ones too, in git's order: git uses the
+    // last one it reads, so one read after setup's line replaces it for the
+    // pushes that file applies to, and setup can't fix a file it doesn't
+    // write. One read before setup's line is never used.
+    let commands = details::config_values(&machine.config_files, "hook.angerona.command");
+    let after_setup = commands
+        .iter()
+        .rposition(|(value, _)| *value == setup::hook_command())
+        .map_or(0, |i| i + 1);
+    for (value, file) in commands.iter().skip(after_setup) {
+        if *value != setup::hook_command() {
             *problems += &format!(
                 "hook.angerona.command in {} is not the line angerona setup writes, so a push it applies to may go unchecked; fix: remove it there, then angerona setup\n",
-                details::tilde(&file)
+                details::tilde(file)
             );
         }
     }

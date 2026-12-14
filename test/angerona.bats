@@ -1555,6 +1555,29 @@ good_setup() {
 	lacks "missing"
 }
 
+# git keeps the last value it reads, and setup writes its line after the
+# include, so the old line is never used.
+@test "doctor passes a hook command that setup's later line overrides" {
+	only_git
+	git config --file "$BATS_TEST_TMPDIR/old.gitconfig" hook.angerona.command 'angerona check-push'
+	git config --global "includeIf.gitdir:$BATS_TEST_TMPDIR/elsewhere/.path" "$BATS_TEST_TMPDIR/old.gitconfig"
+	good_setup
+	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
+	[ "$status" -eq 0 ]
+	lacks "old.gitconfig"
+}
+
+@test "doctor names an empty hook command once, not as missing" {
+	only_git
+	good_setup
+	git config --file "$BATS_TEST_TMPDIR/later.gitconfig" hook.angerona.command ''
+	git config --global --add include.path "$BATS_TEST_TMPDIR/later.gitconfig"
+	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
+	[ "$status" -eq 1 ]
+	has "hook.angerona.command in $BATS_TEST_TMPDIR/later.gitconfig is not the line angerona setup writes"
+	lacks "missing"
+}
+
 @test "scan merges an address in any letter case" {
 	repo
 	printf 'one\n' >a.txt
