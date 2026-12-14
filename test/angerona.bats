@@ -1520,3 +1520,16 @@ good_setup() {
 	[ "$status" -eq 1 ]
 	has "hook.pre-push.enabled is no in"
 }
+
+# An includeIf for some repos replaces setup's line there; doctor reads from
+# /, where no gitdir includeIf matches, so it reads every file.
+@test "doctor names a file whose hook command is not setup's" {
+	only_git
+	good_setup
+	git config --file "$BATS_TEST_TMPDIR/old.gitconfig" hook.angerona.command 'angerona check-push'
+	git config --global "includeIf.gitdir:$BATS_TEST_TMPDIR/elsewhere/.path" "$BATS_TEST_TMPDIR/old.gitconfig"
+	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
+	[ "$status" -eq 1 ]
+	has "hook.angerona.command in $BATS_TEST_TMPDIR/old.gitconfig is not the line angerona setup writes, so a push it applies to may go unchecked; fix: remove it there, then angerona setup"
+	lacks "missing"
+}

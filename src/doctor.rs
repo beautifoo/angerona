@@ -100,10 +100,21 @@ fn check_hook(
     problems: &mut String,
     notes: &mut String,
 ) -> Option<String> {
-    let hook = git_global("hook.angerona.command") == Some(setup::hook_command())
-        && git_global("hook.angerona.event").as_deref() == Some("pre-push");
-    if !hook {
-        *problems += "the pre-push hook is missing or changed (hook.angerona.command, hook.angerona.event); fix: angerona setup\n";
+    if git_global("hook.angerona.command").is_none()
+        || git_global("hook.angerona.event").as_deref() != Some("pre-push")
+    {
+        *problems += "the pre-push hook is missing (hook.angerona.command, hook.angerona.event); fix: angerona setup\n";
+    }
+    // Every file's command, includeIf ones too: one that isn't setup's line
+    // replaces it for the pushes that file applies to, and setup can't fix
+    // a file it doesn't write.
+    for (value, file) in details::config_values(&machine.config_files, "hook.angerona.command") {
+        if value != setup::hook_command() {
+            *problems += &format!(
+                "hook.angerona.command in {} is not the line angerona setup writes, so a push it applies to may go unchecked; fix: remove it there, then angerona setup\n",
+                details::tilde(&file)
+            );
+        }
     }
 
     // git skips the hook when either key is false, in any file it reads.
