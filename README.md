@@ -120,8 +120,8 @@ as `Co-authored-by`, commit and tag messages, and the remote branch name.
   of an unpublished commit, or the tagger of a tag. A fork sync or a patch you
   apply stays quiet.
 
-Each finding says where it is and how to fix it. Then, with a terminal, it
-asks:
+It lists each finding with where it is, then each fix once. Then, with a
+terminal, it asks:
 
 ```
 Push anyway? [y/N]
