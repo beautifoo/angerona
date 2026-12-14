@@ -54,7 +54,7 @@ pub fn run() -> i32 {
     let facts = details::email_facts(&details);
     check_gits(&mut problems, &mut notes);
     check_identity(&facts.outside, &mut problems, &mut notes);
-    let found = check_hook(&mut problems, &mut notes);
+    let found = check_hook(&machine, &mut problems, &mut notes);
     check_signing_key(&machine, &mut problems);
     check_names(&machine, &details, &mut notes);
     report(&problems, &notes, found);
@@ -95,11 +95,29 @@ fn check_identity(outside: &Outside, problems: &mut String, notes: &mut String) 
 
 // The hook lines setup writes, and angerona where the hook line looks for it.
 // Returns where this shell finds angerona.
-fn check_hook(problems: &mut String, notes: &mut String) -> Option<String> {
+fn check_hook(
+    machine: &details::Machine,
+    problems: &mut String,
+    notes: &mut String,
+) -> Option<String> {
     let hook = git_global("hook.angerona.command") == Some(setup::hook_command())
         && git_global("hook.angerona.event").as_deref() == Some("pre-push");
     if !hook {
         *problems += "the pre-push hook is missing or changed (hook.angerona.command, hook.angerona.event); fix: angerona setup\n";
+    }
+
+    // git skips the hook when either key is false, in any file it reads.
+    // shortcut: each value is judged alone, so a later `= true` that turns
+    // the hook back on is still flagged; read git's last value if that misleads.
+    for key in ["hook.angerona.enabled", "hook.pre-push.enabled"] {
+        for (value, file) in details::config_values(&machine.config_files, key) {
+            if ["false", "no", "off", "0"].contains(&value.trim().to_ascii_lowercase().as_str()) {
+                *problems += &format!(
+                    "{key} is {value} in {}, so git never runs the hook; fix: remove that line\n",
+                    details::tilde(&file)
+                );
+            }
+        }
     }
 
     // The hook line's own lookup, under the PATH this shell gives it.

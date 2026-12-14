@@ -1502,3 +1502,21 @@ good_setup() {
 	[ "$status" -eq 1 ]
 	has "me@real.example is a real address"
 }
+
+@test "doctor flags the hook switched off" {
+	only_git
+	good_setup
+	git config --global hook.angerona.enabled false
+	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
+	[ "$status" -eq 1 ]
+	has "hook.angerona.enabled is false in $BATS_TEST_TMPDIR/gitconfig, so git never runs the hook; fix: remove that line"
+}
+
+@test "doctor flags every pre-push hook switched off" {
+	only_git
+	good_setup
+	git config --global hook.pre-push.enabled no
+	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
+	[ "$status" -eq 1 ]
+	has "hook.pre-push.enabled is no in"
+}
