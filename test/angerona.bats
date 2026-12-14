@@ -838,6 +838,16 @@ HOOK='f() { if command -v angerona >/dev/null 2>&1; then angerona check-push "$@
 	has "filter-repo"
 }
 
+# Offline, scan can't tell which tags a remote has, so one hint covers both.
+@test "scan gives every tag one hint, with no filter-repo" {
+	repo
+	commit a.txt hello
+	GIT_COMMITTER_EMAIL=jdoe@old-mac.local git tag -a v1 -m release
+	run "$AG" scan
+	has "fix: re-create the tag (git tag -d <name> && git tag -a <name> <commit>); if a remote has it, make a new tag instead: a plain git fetch never moves a tag a clone has"
+	lacks "filter-repo"
+}
+
 @test "scan lists commits newest first, as git log does" {
 	repo
 	export GIT_COMMITTER_DATE="978307200 +0000"

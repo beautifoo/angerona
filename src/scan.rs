@@ -1,5 +1,5 @@
 use crate::{
-    check::{Finding, IN_REF, commit_findings, item_findings, tag_findings},
+    check::{Finding, IN_REF, IN_TAG, commit_findings, item_findings, tag_findings},
     matcher::{Kind as HitKind, Matcher},
     push::{made_at, parents, read},
     repo,
@@ -17,6 +17,8 @@ use std::{
 const FILTER: &str = "fix history with git filter-repo (keep its mailmap file outside the repo)";
 const PUSHED: &str = "already pushed: fix it in a new commit; a rewrite needs a force push, and everyone who has the old commits must re-clone or rebase onto the new ones, never merge them back";
 const IN_CURRENT: &str = "edit the file and commit";
+// Offline, scan can't tell which tags a remote has, so one hint covers both.
+const SCAN_TAG: &str = "re-create the tag (git tag -d <name> && git tag -a <name> <commit>); if a remote has it, make a new tag instead: a plain git fetch never moves a tag a clone has";
 const SHALLOW: &str = "angerona: this clone is shallow; run git fetch --unshallow (or a full \
                        clone) first, or the report misses old commits";
 const PARTIAL: &str = "angerona: this clone is partial, and scan never downloads what it lacks; \
@@ -86,7 +88,12 @@ fn findings(
                 }
             }
             Kind::Tag => {
-                dated.push((made_at(o.kind, &o.data, hash), tag_findings(repo, id, m)?));
+                let mut found = tag_findings(repo, id, m)?;
+                found
+                    .iter_mut()
+                    .filter(|f| f.hint == IN_TAG)
+                    .for_each(|f| f.hint = SCAN_TAG);
+                dated.push((made_at(o.kind, &o.data, hash), found));
                 stack.push((
                     gix::objs::TagRefIter::from_bytes(&o.data, hash).target_id()?,
                     pushed,
@@ -231,7 +238,10 @@ fn render_scan(plain: &[Finding], groups: &[Group]) -> String {
             }
         }
     }
-    if hints.iter().any(|h| ![PUSHED, IN_CURRENT].contains(h)) {
+    if hints
+        .iter()
+        .any(|h| ![PUSHED, IN_CURRENT, SCAN_TAG].contains(h))
+    {
         hints.push(FILTER);
     }
     for hint in hints {
