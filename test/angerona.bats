@@ -530,6 +530,27 @@ reftable_repo() {
 	[ "$status" -eq 0 ]
 }
 
+# git reads extensions without following the repo config's includes.
+@test "an extensions.refStorage in an include doesn't refuse a files repo" {
+	repo
+	git config core.repositoryformatversion 1
+	git config --file "$BATS_TEST_TMPDIR/inc.gitconfig" extensions.refStorage reftable
+	git config include.path "$BATS_TEST_TMPDIR/inc.gitconfig"
+	commit a.txt hello
+	run git push origin main
+	[ "$status" -eq 0 ]
+}
+
+# files:// with no path names the repo's own files store.
+@test "a files:// ref store in the git folder passes" {
+	repo
+	git config core.repositoryformatversion 1
+	git config extensions.refStorage files://
+	commit a.txt hello
+	run git push origin main
+	[ "$status" -eq 0 ]
+}
+
 @test "a deletion-only push passes" {
 	repo
 	commit a.txt /Users/jdoe/x

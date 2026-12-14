@@ -74,19 +74,39 @@ pub const REFTABLE: &str =
     "this repo keeps its refs as reftable or outside its git folder, which angerona can't read";
 
 // Whether the refs are anywhere but the git folder's files store. Like git,
-// it reads extensions.refStorage from the repo's own config only, and lets
-// GIT_REFERENCE_BACKEND override it; a value can also be a URI such as
-// reftable://<path> or files://<path>.
+// it reads extensions.refStorage from the repo's own config file only, not
+// what that file includes, and lets GIT_REFERENCE_BACKEND override it; a
+// value can also be a URI such as reftable://<path> or files://<path>.
 pub fn reftable(repo: &gix::Repository) -> bool {
     let storage = std::env::var("GIT_REFERENCE_BACKEND").ok().or_else(|| {
         repo.config_snapshot()
             .plumbing()
             .string_filter("extensions.refStorage", |meta| {
-                meta.source == gix::config::Source::Local
+                meta.source == gix::config::Source::Local && meta.level == 0
             })
             .map(|s| s.to_string())
     });
-    storage.is_some_and(|s| !s.eq_ignore_ascii_case("files"))
+    storage.is_some_and(|s| !own_files_store(repo, &s))
+}
+
+// files, or a files:// URI that names the git folder's own store: no path
+// (the common dir), or one that resolves there or to the git dir, a relative
+// one read from the git dir.
+fn own_files_store(repo: &gix::Repository, storage: &str) -> bool {
+    if storage.eq_ignore_ascii_case("files") {
+        return true;
+    }
+    let Some(path) = storage.strip_prefix("files://") else {
+        return false;
+    };
+    if path.is_empty() {
+        return true;
+    }
+    let named = std::fs::canonicalize(repo.git_dir().join(path)).ok();
+    named.is_some()
+        && [repo.git_dir(), repo.common_dir()]
+            .iter()
+            .any(|dir| std::fs::canonicalize(dir).ok() == named)
 }
 
 // The repository git would use in dir, with every config source but the git
