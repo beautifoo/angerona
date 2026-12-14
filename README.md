@@ -70,6 +70,20 @@ It lists the emails it keeps out of pushes and where it found each. In a repo
 with its own email, it marks that email, or adds it when only the repo sets it:
 that email is never reported in that repo.
 
+## Uninstall
+
+Remove the hook from your global git config, then angerona:
+
+```sh
+git config unset --global hook.angerona.command
+git config unset --global hook.angerona.event
+brew uninstall angerona
+```
+
+For a cargo install, run `cargo uninstall angerona` instead of
+the last line. If you keep the hook in an included dotfiles
+file, remove the two `hook.angerona` lines there.
+
 ## What counts as you
 
 All of it is found on the machine, with nothing to list by hand.
