@@ -226,6 +226,17 @@ pub fn parents(
         .collect()
 }
 
+// When a commit or tag was made, the date git log sorts by: the committer's
+// or the tagger's, in seconds; 0 when it can't be read, as git takes it.
+pub fn made_at(kind: Kind, data: &[u8], hash: gix::hash::Kind) -> i64 {
+    let who = match kind {
+        Kind::Commit => CommitRefIter::from_bytes(data, hash).committer().ok(),
+        Kind::Tag => TagRefIter::from_bytes(data, hash).tagger().ok().flatten(),
+        _ => None,
+    };
+    who.and_then(|s| s.time().ok()).map_or(0, |t| t.seconds)
+}
+
 // What a push sends. `bool` says a commit is unpublished: no remote-tracking
 // ref of any remote reaches it. `blobs` are the blobs and trees a pushed ref
 // names itself; a tag's own target is read with the tag.
@@ -377,6 +388,37 @@ mod tests {
         assert!(may_ask("https://github.com/o/r.git"));
         assert!(may_ask("git@github.com:o/r.git"));
         assert!(may_ask("/srv/plain.git"));
+    }
+
+    const TREE: &str = "1111111111111111111111111111111111111111";
+
+    #[test]
+    fn made_at_reads_the_committer_date() {
+        let c = format!(
+            "tree {TREE}\nauthor A <a@x.example> 5 +0000\ncommitter C <c@x.example> 7 +0100\n\nm\n"
+        );
+        assert_eq!(
+            made_at(Kind::Commit, c.as_bytes(), gix::hash::Kind::Sha1),
+            7
+        );
+    }
+
+    #[test]
+    fn made_at_reads_the_tagger_date() {
+        let t =
+            format!("object {TREE}\ntype commit\ntag v1\ntagger T <t@x.example> 9 +0000\n\nv1\n");
+        assert_eq!(made_at(Kind::Tag, t.as_bytes(), gix::hash::Kind::Sha1), 9);
+    }
+
+    #[test]
+    fn made_at_is_zero_for_a_date_it_cannot_read() {
+        let c = format!(
+            "tree {TREE}\nauthor A <a@x.example> 5 +0000\ncommitter C <c@x.example> soon\n\nm\n"
+        );
+        assert_eq!(
+            made_at(Kind::Commit, c.as_bytes(), gix::hash::Kind::Sha1),
+            0
+        );
     }
 
     #[test]

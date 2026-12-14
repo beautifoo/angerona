@@ -1,13 +1,14 @@
 use crate::{
     check::{Finding, IN_REF, commit_findings, item_findings, tag_findings},
     matcher::{Kind as HitKind, Matcher},
-    push::{parents, read},
+    push::{made_at, parents, read},
     repo,
     text::{blob_item, name_item},
     verdict::Verdict,
 };
 use gix::{ObjectId, objs::Kind};
 use std::{
+    cmp::Reverse,
     collections::HashSet,
     error::Error,
     time::{Duration, Instant},
@@ -22,9 +23,9 @@ const SHALLOW: &str = "angerona: this clone is shallow; run git fetch --unshallo
 const PARTIAL: &str = "angerona: this clone is partial, and scan never downloads what it lacks; \
                        run git backfill --no-sparse --all (git 2.55 or later) first";
 
-// Every commit and tag reachable from any ref, each once, and every ref name,
-// as unpublished, but a commit a remote already has gets the hint for that;
-// then each file of HEAD, whole.
+// Every ref name, then every commit and tag reachable from any ref, each
+// once, newest first, as unpublished, but a commit a remote already has gets
+// the hint for that; then each file of HEAD, whole.
 fn findings(
     repo: &gix::Repository,
     m: &Matcher,
@@ -57,6 +58,8 @@ fn findings(
     // On top, so all they reach is walked first: a commit a remote already
     // has is first met, and marked, from there.
     stack.extend(tracked);
+    // Each commit's and tag's findings, with the date git log sorts by.
+    let mut dated = Vec::new();
     let mut seen = HashSet::new();
     let mut commits = 0;
     let mut last = Instant::now();
@@ -71,7 +74,7 @@ fn findings(
                 if pushed {
                     found.iter_mut().for_each(|f| f.hint = PUSHED);
                 }
-                history.extend(found);
+                dated.push((made_at(o.kind, &o.data, hash), found));
                 stack.extend(
                     parents(id, &o.data, shallow, hash)
                         .into_iter()
@@ -84,7 +87,7 @@ fn findings(
                 }
             }
             Kind::Tag => {
-                history.extend(tag_findings(repo, id, m)?);
+                dated.push((made_at(o.kind, &o.data, hash), tag_findings(repo, id, m)?));
                 stack.push((
                     gix::objs::TagRefIter::from_bytes(&o.data, hash).target_id()?,
                     pushed,
@@ -93,6 +96,9 @@ fn findings(
             _ => {}
         }
     }
+    // Newest first, as git log lists them; equal dates keep the walk's order.
+    dated.sort_by_key(|(at, _)| Reverse(*at));
+    history.extend(dated.into_iter().flat_map(|(_, found)| found));
     if !repo.head()?.is_unborn() {
         for e in repo
             .head_commit()?

@@ -760,6 +760,21 @@ HOOK='f() { if command -v angerona >/dev/null 2>&1; then angerona check-push "$@
 	has "filter-repo"
 }
 
+@test "scan lists commits newest first, as git log does" {
+	repo
+	export GIT_COMMITTER_DATE="978307200 +0000"
+	commit a.txt /Users/jdoe/a
+	git switch -q -c side
+	export GIT_COMMITTER_DATE="1041379200 +0000"
+	commit b.txt /Users/jdoe/b
+	git switch -q main
+	export GIT_COMMITTER_DATE="1009843200 +0000"
+	commit c.txt /Users/jdoe/c
+	run "$AG" scan
+	commits=$(grep "^commit" <<<"$output" | sed "s/^commit [0-9a-f]* //; s/:.*//" | tr "\n" " ")
+	[ "$commits" = "b.txt c.txt a.txt " ]
+}
+
 @test "scan says to edit a current file" {
 	repo
 	commit a.txt /Users/jdoe/x
