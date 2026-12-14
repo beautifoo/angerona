@@ -80,7 +80,23 @@ pub fn read(raw: &[u8]) -> Object {
             }
             at += line.len();
         }
+        // From there, only the armor and base64 lines are the signature, as
+        // strip_signature has it for a merged tag: any other text stays.
+        let rest: Vec<u8> = message[cut..]
+            .split_inclusive(|&b| b == b'\n')
+            .filter(|line| {
+                let text = line.strip_suffix(b"\n").unwrap_or(line);
+                !(text.starts_with(b"-----BEGIN ")
+                    || text.starts_with(b"-----END ")
+                    || text
+                        .iter()
+                        .all(|b| b.is_ascii_alphanumeric() || b"+/=".contains(b)))
+            })
+            .flatten()
+            .copied()
+            .collect();
         message.truncate(cut);
+        message.extend(rest);
     }
 
     let mut idents = Vec::new();
@@ -147,6 +163,16 @@ mod tests {
     fn the_message_has_no_signature_in_a_tag() {
         let tag = b"object 0\ntagger T <t@x.example> 1 +0000\n\nv1\n-----BEGIN SSH SIGNATURE-----\nU1NIU0lH\n-----END SSH SIGNATURE-----\n";
         assert_eq!(read(tag).message, b"v1\n");
+    }
+
+    // An unsigned tag whose message ends with a quoted block: its text stays.
+    #[test]
+    fn a_tag_keeps_the_text_after_its_last_signature_line() {
+        let tag = b"object 0\ntagger T <t@x.example> 1 +0000\n\nv1\n-----BEGIN PGP SIGNATURE-----\nsee /Users/jdoe/x\nQmFzZTY0\n-----END PGP SIGNATURE-----\nmore /Users/jdoe/y\n";
+        assert_eq!(
+            read(tag).message,
+            b"v1\nsee /Users/jdoe/x\nmore /Users/jdoe/y\n"
+        );
     }
 
     // git counts an OpenPGP message block as a signature start too.
