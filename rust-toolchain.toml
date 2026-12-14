@@ -1,5 +1,6 @@
 # One Rust for CI, release builds and every machine, so a new Clippy lint
-# can't fail CI on code that passes here. Bump it on purpose.
+# can't fail CI on code that passes here. Bump it on purpose, then copy the
+# new toolchain's share/doc/rust/COPYRIGHT-library.html over the repo's.
 [toolchain]
 channel = "1.100.0"
 components = ["clippy", "rustfmt"]

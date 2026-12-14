@@ -495,6 +495,14 @@ permissive licensing, and of not having licensing issues being an
 obstacle to adoption, that text has been removed.
 ```
 
+## The Rust standard library
+
+Every binary holds the Rust standard library, dual-licensed under the Apache
+License 2.0 or the MIT license; Copyright: The Rust Project Developers (see
+https://thanks.rust-lang.org). Its full notices, with the crates it vendors,
+are in COPYRIGHT-library.html beside this file, from the Rust toolchain that
+built it.
+
 ## Code the crates carry from other projects
 
 ### faster-hex
