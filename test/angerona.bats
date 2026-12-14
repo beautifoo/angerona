@@ -894,6 +894,17 @@ HOOK='f() { if command -v angerona >/dev/null 2>&1; then angerona check-push "$@
 	has "rebase -i"
 }
 
+# The committer's name holds the address too: still one commit.
+@test "scan counts a commit once per field" {
+	repo
+	printf 'one\n' >a.txt
+	git add a.txt
+	GIT_COMMITTER_NAME=me@home.example GIT_COMMITTER_EMAIL=me@home.example git commit -qm a
+	push_unchecked main
+	run "$AG" scan
+	has "email me@home.example: committer in 1 commit (1 pushed)"
+}
+
 @test "scan reports a login-named branch only a remote doesn't have" {
 	repo
 	commit a.txt hello

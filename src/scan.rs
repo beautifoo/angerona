@@ -187,6 +187,8 @@ struct Group {
     mine: bool,
     // Per field and object kind: how many, and how many of them are pushed.
     fields: Vec<(String, Kind, usize, usize)>,
+    // Each (field, object) counted, so two hits in one field count once.
+    counted: HashSet<(String, String)>,
     first: String,
     last: String,
     hints: Vec<&'static str>,
@@ -214,6 +216,7 @@ fn group(all: Vec<Finding>, v: &Verdict) -> (Vec<Finding>, Vec<Group>) {
                     email,
                     mine,
                     fields: Vec::new(),
+                    counted: HashSet::new(),
                     first: hash.clone(),
                     last: String::new(),
                     hints: Vec::new(),
@@ -223,16 +226,17 @@ fn group(all: Vec<Finding>, v: &Verdict) -> (Vec<Finding>, Vec<Group>) {
         };
         let g = &mut groups[i];
         let pushed = usize::from(f.hint == PUSHED);
+        let new = usize::from(g.counted.insert((field.clone(), hash.clone())));
         match g
             .fields
             .iter_mut()
             .find(|(n, k, _, _)| *n == field && *k == kind)
         {
             Some(entry) => {
-                entry.2 += 1;
-                entry.3 += pushed;
+                entry.2 += new;
+                entry.3 += new * pushed;
             }
-            None => g.fields.push((field, kind, 1, pushed)),
+            None => g.fields.push((field, kind, new, new * pushed)),
         }
         g.last = hash;
         // A mixed group keeps both fixes: a rewrite for what no remote has,
