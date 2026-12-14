@@ -106,7 +106,7 @@ fn matcher_and_verdict(mode: Mode) -> (matcher::Matcher, Verdict) {
 // is saved. A failure to ask is checked as public. The URL is shown without
 // its user and password.
 fn ask_if_public(url: &str) -> bool {
-    let shown = push::without_credentials(url);
+    let shown = public::without_credentials(url);
     tty::ask(&format!("Treat {shown} as public? [Y/n]"), true).unwrap_or(true)
 }
 

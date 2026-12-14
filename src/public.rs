@@ -6,8 +6,6 @@ use std::{
 use curl::easy::{Easy, NetRc};
 use gix::{ObjectId, url::Scheme};
 
-use crate::push::without_credentials;
-
 const ADVERTISEMENT: &str = "application/x-git-upload-pack-advertisement";
 
 #[derive(Debug, PartialEq)]
@@ -42,6 +40,28 @@ pub fn is_local(url: &str) -> bool {
     // scp-like: a colon before the first slash.
     let head = url.split('/').next().unwrap_or(url);
     !head.contains(':')
+}
+
+// Git gives the URL with its credentials, which can sit in the user field
+// too: a URL is shown without either. Git takes some URLs gix can't read
+// (a bad percent escape), so those lose everything up to the last @ before
+// the path by hand.
+pub fn without_credentials(url: &str) -> String {
+    match gix::url::parse(url) {
+        Ok(mut parsed) => {
+            parsed.set_user(None);
+            parsed.set_password(None);
+            parsed.to_bstring().to_string()
+        }
+        Err(_) => {
+            let Some((scheme, rest)) = url.split_once("://") else {
+                return url.to_string();
+            };
+            let (authority, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
+            let host = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
+            format!("{scheme}://{host}{path}")
+        }
+    }
 }
 
 // ssh and git URLs name the same repo over https on the host ssh would
@@ -258,6 +278,14 @@ mod tests {
     const B: &str = "2222222222222222222222222222222222222222";
     const C: &str = "3333333333333333333333333333333333333333";
     const ADVERT: &str = ADVERTISEMENT;
+
+    #[test]
+    fn hides_the_credentials_of_a_url_gix_cannot_read() {
+        assert_eq!(
+            without_credentials("https://me:secret@example.invalid/r%zz.git"),
+            "https://example.invalid/r%zz.git"
+        );
+    }
 
     fn resolve(h: &str) -> Option<String> {
         Some(if h == "github-work" { "github.com" } else { h }.to_string())
