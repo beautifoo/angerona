@@ -911,7 +911,7 @@ HOOK='f() { if command -v angerona >/dev/null 2>&1; then angerona check-push "$@
 	run "$AG" scan
 	has "ref refs/heads/jdoe/x  login jdoe"
 	lacks "ref refs/remotes/origin/jdoe/x"
-	has "fix: a remote has this name: git push <remote> <name>:refs/heads/<new> :refs/heads/<name>"
+	has "fix: a remote has this name: fetch, then rename it there: git push <remote> <remote>/<name>:refs/heads/<new> :refs/heads/<name>"
 	lacks "push under another name"
 	lacks "filter-repo"
 }
@@ -925,6 +925,22 @@ HOOK='f() { if command -v angerona >/dev/null 2>&1; then angerona check-push "$@
 	run "$AG" scan
 	has "ref refs/remotes/origin/jdoe/x  login jdoe"
 	has "a remote has this name"
+}
+
+# The hint renames what the remote has, even when the local branch moved.
+@test "scan's rename hint keeps the remote's commits" {
+	repo
+	commit a.txt hello
+	git switch -q -c jdoe/x
+	commit b.txt pushed
+	push_unchecked main jdoe/x
+	pushed=$(git rev-parse HEAD)
+	git switch -q main
+	git branch -q -f jdoe/x main
+	run "$AG" scan
+	has "rename it there: git push <remote> <remote>/<name>:refs/heads/<new> :refs/heads/<name>"
+	git push --no-verify -q origin origin/jdoe/x:refs/heads/renamed :refs/heads/jdoe/x
+	[ "$(git --git-dir="$BATS_TEST_TMPDIR/origin.git" rev-parse renamed)" = "$pushed" ]
 }
 
 # git allows a slash in a remote name.

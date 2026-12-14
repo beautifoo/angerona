@@ -17,10 +17,9 @@ use std::{
 const FILTER: &str = "fix history with git filter-repo (keep its mailmap file outside the repo)";
 const PUSHED: &str = "already pushed: fix it in a new commit; a rewrite needs a force push, and everyone who has the old commits must re-clone or rebase onto the new ones, never merge them back";
 const IN_CURRENT: &str = "edit the file and commit";
-// A remote has the branch: rename it there, pushing the new name and deleting
-// the old one.
-const PUSHED_REF: &str =
-    "a remote has this name: git push <remote> <name>:refs/heads/<new> :refs/heads/<name>";
+// A remote has the branch: rename it there, pushing the remote's own branch
+// to the new name and deleting the old one, so none of its commits is lost.
+const PUSHED_REF: &str = "a remote has this name: fetch, then rename it there: git push <remote> <remote>/<name>:refs/heads/<new> :refs/heads/<name>";
 // Offline, scan can't tell which tags a remote has, so one hint covers both.
 const SCAN_TAG: &str = "re-create the tag (git tag -d <name> && git tag -a <name> <commit>); if a remote has it, make a new tag instead: a plain git fetch never moves a tag a clone has";
 const SHALLOW: &str = "angerona: this clone is shallow; run git fetch --unshallow (or a full \
