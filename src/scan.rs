@@ -73,7 +73,10 @@ fn findings(
             Kind::Commit => {
                 let mut found = commit_findings(repo, id, true, m)?;
                 if pushed {
-                    found.iter_mut().for_each(|f| f.hint = PUSHED);
+                    found.iter_mut().for_each(|f| {
+                        f.hint = PUSHED;
+                        f.at += " (pushed)";
+                    });
                 }
                 dated.push((made_at(o.kind, &o.data, hash), found));
                 stack.extend(
@@ -135,12 +138,13 @@ fn findings(
 }
 
 // One address as the commit and tag identities name it: per field, how many
-// commits or tags, and the first and last object, in the order scan walked
-// them (refs in name order, then a stack, so not by date).
+// commits or tags, and the first and last object in the order scan lists
+// them: newest first, as git log does.
 struct Group {
     email: String,
     mine: bool,
-    fields: Vec<(String, Kind, usize)>,
+    // Per field and object kind: how many, and how many of them are pushed.
+    fields: Vec<(String, Kind, usize, usize)>,
     first: String,
     last: String,
     hints: Vec<&'static str>,
@@ -176,23 +180,23 @@ fn group(all: Vec<Finding>, v: &Verdict) -> (Vec<Finding>, Vec<Group>) {
             }
         };
         let g = &mut groups[i];
+        let pushed = usize::from(f.hint == PUSHED);
         match g
             .fields
             .iter_mut()
-            .find(|(n, k, _)| *n == field && *k == kind)
+            .find(|(n, k, _, _)| *n == field && *k == kind)
         {
-            Some(entry) => entry.2 += 1,
-            None => g.fields.push((field, kind, 1)),
+            Some(entry) => {
+                entry.2 += 1;
+                entry.3 += pushed;
+            }
+            None => g.fields.push((field, kind, 1, pushed)),
         }
         g.last = hash;
+        // A mixed group keeps both fixes: a rewrite for what no remote has,
+        // a new commit for what one does.
         if !g.hints.contains(&f.hint) {
             g.hints.push(f.hint);
-        }
-    }
-    // One unpublished commit means the address is still fixed by a rewrite.
-    for g in &mut groups {
-        if g.hints.iter().any(|h| *h != PUSHED) {
-            g.hints.retain(|h| *h != PUSHED);
         }
     }
     groups.sort_by_key(|g| {
@@ -220,9 +224,14 @@ fn render_scan(plain: &[Finding], groups: &[Group]) -> String {
         let parts: Vec<String> = g
             .fields
             .iter()
-            .map(|(field, kind, n)| {
+            .map(|(field, kind, n, pushed)| {
                 let s = if *n == 1 { "" } else { "s" };
-                format!("{field} in {n} {kind}{s}")
+                let p = if *pushed > 0 {
+                    format!(" ({pushed} pushed)")
+                } else {
+                    String::new()
+                };
+                format!("{field} in {n} {kind}{s}{p}")
             })
             .collect();
         out += &format!(

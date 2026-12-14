@@ -848,6 +848,44 @@ HOOK='f() { if command -v angerona >/dev/null 2>&1; then angerona check-push "$@
 	lacks "filter-repo"
 }
 
+@test "scan marks a pushed commit in a mixed run" {
+	repo
+	commit a.txt /Users/jdoe/x
+	push_unchecked main
+	commit b.txt /Users/jdoe/y
+	run "$AG" scan
+	has "a.txt:1 (pushed)  home path"
+	lacks "b.txt:1 (pushed)"
+}
+
+@test "scan says to fix a pushed-only email in a new commit" {
+	repo
+	printf 'one\n' >a.txt
+	git add a.txt
+	GIT_COMMITTER_EMAIL=jdoe@old-mac.local git commit -qm a
+	push_unchecked main
+	run "$AG" scan
+	has "email jdoe@old-mac.local: committer in 1 commit (1 pushed)"
+	has "already pushed"
+	lacks "rebase -i"
+	lacks "filter-repo"
+}
+
+@test "scan keeps both fixes for a mixed email group" {
+	repo
+	printf 'one\n' >a.txt
+	git add a.txt
+	GIT_COMMITTER_EMAIL=jdoe@old-mac.local git commit -qm a
+	push_unchecked main
+	printf 'two\n' >b.txt
+	git add b.txt
+	GIT_COMMITTER_EMAIL=jdoe@old-mac.local git commit -qm b
+	run "$AG" scan
+	has "email jdoe@old-mac.local: committer in 2 commits (1 pushed)"
+	has "already pushed"
+	has "rebase -i"
+}
+
 @test "scan lists commits newest first, as git log does" {
 	repo
 	export GIT_COMMITTER_DATE="978307200 +0000"
