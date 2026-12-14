@@ -33,6 +33,9 @@ compiler, make and perl, to build curl and OpenSSL into the binary.
 cargo install --locked --git https://github.com/beautifoo/angerona --tag v0.1.0
 ```
 
+cargo puts angerona in `~/.cargo/bin`. If that folder is not on your PATH,
+add it, or your shell and the hook can't find angerona.
+
 ## Set up
 
 ```sh
