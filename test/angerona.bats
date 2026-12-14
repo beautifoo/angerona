@@ -923,6 +923,8 @@ HOOK='f() { if command -v angerona >/dev/null 2>&1; then angerona check-push "$@
 	run "$AG" scan
 	has "ref refs/heads/jdoe/x  login jdoe"
 	has "push under another name"
+	lacks "filter-repo"
+	lacks "git fetch --all"
 }
 
 @test "scan says a remote already has a login-named branch, once" {
@@ -992,7 +994,7 @@ HOOK='f() { if command -v angerona >/dev/null 2>&1; then angerona check-push "$@
 	repo
 	commit a.txt /Users/jdoe/x
 	run "$AG" scan
-	has "angerona: scan counts as pushed only what this clone last fetched; run git fetch --all first if a remote may have more"
+	has "angerona: scan counts a commit as pushed only when a remote-tracking branch of this clone reaches it; run git fetch --all first if a remote may have more"
 }
 
 @test "scan says nothing about fetching in a repo with no remote" {

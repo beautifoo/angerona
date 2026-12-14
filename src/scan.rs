@@ -26,8 +26,9 @@ const SHALLOW: &str = "angerona: this clone is shallow; run git fetch --unshallo
                        clone) first, or the report misses old commits";
 // A commit counts as pushed only when a remote-tracking ref reaches it, so
 // a stale clone gets rewrite advice for what a remote already has.
-const FETCH: &str = "angerona: scan counts as pushed only what this clone last fetched; run git \
-                     fetch --all first if a remote may have more";
+const FETCH: &str = "angerona: scan counts a commit as pushed only when a remote-tracking branch \
+                     of this clone reaches it; run git fetch --all first if a remote may have \
+                     more";
 const PARTIAL: &str = "angerona: this clone is partial, and scan never downloads what it lacks; \
                        run git backfill --no-sparse --all (git 2.55 or later) first";
 
@@ -293,7 +294,7 @@ fn render_scan(plain: &[Finding], groups: &[Group]) -> String {
     }
     if hints
         .iter()
-        .any(|h| ![PUSHED, PUSHED_REF, IN_CURRENT, SCAN_TAG].contains(h))
+        .any(|h| ![PUSHED, PUSHED_REF, IN_REF, IN_CURRENT, SCAN_TAG].contains(h))
     {
         hints.push(FILTER);
     }

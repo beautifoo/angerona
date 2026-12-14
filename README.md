@@ -180,8 +180,9 @@ it reports, and tells you how to fix it. History is fixed with `git filter-repo`
 outside the repo so the old address isn't published. A commit a remote already
 has is marked `(pushed)` and gets a new commit instead, since a rewrite needs
 a force push, and everyone who has the old commits must re-clone or rebase
-onto the new ones. scan knows what a remote has only from this clone's last
-fetch, so it says to run `git fetch --all` first when it advises a rewrite.
+onto the new ones. scan counts a commit as pushed only when a remote-tracking
+branch of this clone reaches it, so it says to run `git fetch --all` first
+when it advises a rewrite.
 A current file is edited and committed. A shallow clone gets a
 warning to fetch the full history first, and a partial clone one to fetch what
 it lacks with `git backfill --no-sparse --all`.
