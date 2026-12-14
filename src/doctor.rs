@@ -168,6 +168,15 @@ fn print_emails(details: &details::Details) {
     const OWN_HERE: &str = "this repo's own, never reported here";
     let own_here =
         verdict::repo_own_email(&details::email_facts(details)).filter(|e| !details::is_noreply(e));
+    let only_here = own_here
+        .clone()
+        .filter(|e| !details.emails.iter().any(|(x, _)| x == e));
+    if details.emails.is_empty() && only_here.is_none() {
+        println!(
+            "angerona: no email of yours found to keep out of pushes (noreply ones never are)"
+        );
+        return;
+    }
     println!("angerona: emails kept out of pushes:");
     for (email, place) in &details.emails {
         let place = details::tilde(place);
@@ -177,7 +186,7 @@ fn print_emails(details: &details::Details) {
             println!("  {email} ({place})");
         }
     }
-    if let Some(e) = own_here.filter(|e| !details.emails.iter().any(|(x, _)| x == e)) {
+    if let Some(e) = only_here {
         println!("  {e} ({OWN_HERE})");
     }
 }

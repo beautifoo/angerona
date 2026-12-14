@@ -1482,3 +1482,13 @@ good_setup() {
 	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
 	[ "${lines[${#lines[@]}-1]}" = "angerona: repos already public are not rechecked; run angerona scan in each" ]
 }
+
+# The only email set is a noreply one, which is never personal.
+@test "doctor says when it finds no email of yours" {
+	only_git
+	good_setup
+	git config --global --remove-section includeIf.gitdir:/nonexistent/
+	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
+	has "angerona: no email of yours found to keep out of pushes (noreply ones never are)"
+	lacks "emails kept out of pushes:"
+}
