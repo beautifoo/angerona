@@ -173,8 +173,9 @@ angerona scan
 Run it in the repo. It checks every commit on every ref and every file in the
 current tree, and checks every commit as unpublished, since going public
 publishes them all. Your details are listed first, one line per place, then one
-line per email address with how often it appears. Other emails are reported only when they look machine-guessed from
-your login, as an old machine of yours would make them (`<login>@host`,
+line per email address, in any letter case, with how often it appears and its
+newest and oldest commit (first, last). Other emails are reported only when
+they look machine-guessed from your login, as an old machine of yours would make them (`<login>@host`,
 `<login>@host.local`); `angerona scan --all-emails` lists them all. It changes nothing:
 it reports, and tells you how to fix it. History is fixed with `git filter-repo`, keeping its mailmap file
 outside the repo so the old address isn't published. A commit a remote already
