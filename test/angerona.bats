@@ -1542,6 +1542,27 @@ good_setup() {
 	has "hook.pre-push.enabled is no in"
 }
 
+# git reads an empty value and any zero as false, and a bare key as true.
+@test "doctor reads the enabled keys as git does" {
+	only_git
+	good_setup
+	printf '[hook "angerona"]\n\tenabled =\n[hook "pre-push"]\n\tenabled = 0x0\n[hook "other"]\n\tenabled\n' >"$BATS_TEST_TMPDIR/keys.gitconfig"
+	git config --global --add include.path "$BATS_TEST_TMPDIR/keys.gitconfig"
+	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
+	[ "$status" -eq 1 ]
+	has "hook.angerona.enabled is empty in"
+	has "hook.pre-push.enabled is 0x0 in"
+}
+
+@test "doctor passes a bare enabled key, which git reads as true" {
+	only_git
+	good_setup
+	printf '[hook "angerona"]\n\tenabled\n' >"$BATS_TEST_TMPDIR/on.gitconfig"
+	git config --global --add include.path "$BATS_TEST_TMPDIR/on.gitconfig"
+	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
+	[ "$status" -eq 0 ]
+}
+
 # An includeIf for some repos replaces setup's line there; doctor reads from
 # /, where no gitdir includeIf matches, so it reads every file.
 @test "doctor names a file whose hook command is not setup's" {

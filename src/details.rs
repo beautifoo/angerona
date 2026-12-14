@@ -97,13 +97,20 @@ fn env_true(name: &str) -> bool {
     env::var(name).is_ok_and(|v| git_bool(&v))
 }
 
-// A boolean as git reads one: true, yes, on, or a non-zero number in git's
-// form (0x hex, a leading 0 for octal, a k, m or g suffix). Empty, false, no,
-// off and 0 are false; git refuses anything else, so it never gets this far.
+// A boolean as git reads one, false when git refuses it.
 fn git_bool(value: &str) -> bool {
+    git_boolean(value) == Some(true)
+}
+
+// A boolean as git reads one: true, yes, on, or a non-zero number in git's
+// form (0x hex, a leading 0 for octal, a k, m or g suffix); empty, false, no,
+// off or a zero is false. None for anything else, which git refuses.
+pub fn git_boolean(value: &str) -> Option<bool> {
     let value = value.trim().to_ascii_lowercase();
-    if ["true", "yes", "on"].contains(&value.as_str()) {
-        return true;
+    match value.as_str() {
+        "true" | "yes" | "on" => return Some(true),
+        "false" | "no" | "off" | "" => return Some(false),
+        _ => {}
     }
     let number = value.strip_suffix(['k', 'm', 'g']).unwrap_or(&value);
     let digits = number.trim_start_matches(['-', '+']);
@@ -112,7 +119,7 @@ fn git_bool(value: &str) -> bool {
         None if digits.len() > 1 && digits.starts_with('0') => i64::from_str_radix(digits, 8),
         None => digits.parse::<i64>(),
     };
-    parsed.is_ok_and(|n| n != 0)
+    parsed.ok().map(|n| n != 0)
 }
 
 // The system config file git itself reads. Its build picks the place
@@ -292,6 +299,12 @@ fn read_values(
             for value in s.values(name) {
                 found.push((value.to_string(), path.display().to_string()));
             }
+            // A bare key, with no `=`, is git's true: gix gives it as empty.
+            if s.value_implicit(name) == Some(None)
+                && let Some(last) = found.last_mut()
+            {
+                last.0 = "true".to_string();
+            }
         }
     }
 }
@@ -397,6 +410,20 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn a_bare_key_reads_as_true() {
+        let dir = temp("bare");
+        let file = dir.join("config");
+        fs::write(&file, "[a \"b\"]\n\tbare\n\tempty =\n").unwrap();
+        let read = |key| config_values(std::slice::from_ref(&file), key);
+        let values = (read("a.b.bare"), read("a.b.empty"));
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(
+            (values.0[0].0.as_str(), values.1[0].0.as_str()),
+            ("true", "")
+        );
     }
 
     fn machine_with_configs(files: Vec<PathBuf>) -> Machine {

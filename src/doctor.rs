@@ -130,9 +130,10 @@ fn check_hook(
     // the hook back on is still flagged; read git's last value if that misleads.
     for key in ["hook.angerona.enabled", "hook.pre-push.enabled"] {
         for (value, file) in details::config_values(&machine.config_files, key) {
-            if ["false", "no", "off", "0"].contains(&value.trim().to_ascii_lowercase().as_str()) {
+            if details::git_boolean(&value) == Some(false) {
+                let shown = if value.is_empty() { "empty" } else { &value };
                 *problems += &format!(
-                    "{key} is {value} in {}, so git never runs the hook; fix: remove that line\n",
+                    "{key} is {shown} in {}, so git never runs the hook; fix: remove that line\n",
                     details::tilde(&file)
                 );
             }
