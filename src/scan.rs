@@ -1,7 +1,7 @@
 use crate::{
     check::{Finding, IN_REF, commit_findings, item_findings, tag_findings},
     matcher::{Kind as HitKind, Matcher},
-    push::{parents, published, read},
+    push::{parents, read},
     repo,
     text::{blob_item, name_item},
     verdict::Verdict,
@@ -33,7 +33,9 @@ fn findings(
     let hash = repo.object_hash();
     let mut history = Vec::new();
     let mut current = Vec::new();
+    // Each object to read, and whether a remote-tracking ref reaches it.
     let mut stack = Vec::new();
+    let mut tracked = Vec::new();
     for r in repo.references()?.all()? {
         let r = r?;
         let name = r.name().as_bstr().to_string();
@@ -41,18 +43,24 @@ fn findings(
             history.push(Finding::new(format!("ref {name}"), &h, IN_REF));
         }
         if let Some(id) = r.target().try_id() {
-            stack.push(id.to_owned());
+            if name.starts_with("refs/remotes/") {
+                tracked.push((id.to_owned(), true));
+            } else {
+                stack.push((id.to_owned(), false));
+            }
         }
     }
     // HEAD is no ref: a detached one reaches commits no branch does.
     if !repo.head()?.is_unborn() {
-        stack.push(repo.head_id()?.detach());
+        stack.push((repo.head_id()?.detach(), false));
     }
-    let published = published(repo, shallow)?;
+    // On top, so all they reach is walked first: a commit a remote already
+    // has is first met, and marked, from there.
+    stack.extend(tracked);
     let mut seen = HashSet::new();
     let mut commits = 0;
     let mut last = Instant::now();
-    while let Some(id) = stack.pop() {
+    while let Some((id, pushed)) = stack.pop() {
         if !seen.insert(id) {
             continue;
         }
@@ -60,11 +68,15 @@ fn findings(
         match o.kind {
             Kind::Commit => {
                 let mut found = commit_findings(repo, id, true, m)?;
-                if published.contains(&id) {
+                if pushed {
                     found.iter_mut().for_each(|f| f.hint = PUSHED);
                 }
                 history.extend(found);
-                stack.extend(parents(id, &o.data, shallow, hash));
+                stack.extend(
+                    parents(id, &o.data, shallow, hash)
+                        .into_iter()
+                        .map(|p| (p, pushed)),
+                );
                 commits += 1;
                 if last.elapsed() >= Duration::from_secs(2) {
                     eprintln!("angerona: scanned {commits} commits...");
@@ -73,7 +85,10 @@ fn findings(
             }
             Kind::Tag => {
                 history.extend(tag_findings(repo, id, m)?);
-                stack.push(gix::objs::TagRefIter::from_bytes(&o.data, hash).target_id()?);
+                stack.push((
+                    gix::objs::TagRefIter::from_bytes(&o.data, hash).target_id()?,
+                    pushed,
+                ));
             }
             _ => {}
         }

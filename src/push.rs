@@ -288,14 +288,6 @@ pub fn outgoing(
     Ok(out)
 }
 
-// Every commit a remote-tracking ref of any remote reaches.
-pub fn published(
-    repo: &gix::Repository,
-    shallow: &HashSet<ObjectId>,
-) -> Result<HashSet<ObjectId>, Box<dyn Error>> {
-    Ok(reach(repo, &[], &ref_ids(repo, "refs/remotes/")?, shallow).1)
-}
-
 const HELD: u8 = 1;
 const TRACKED: u8 = 2;
 
