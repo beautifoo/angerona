@@ -69,14 +69,16 @@ pub fn read(raw: &[u8]) -> Object {
         None => (&signed[..], Vec::new()),
     };
     if is_tag {
-        let mut kept = 0;
+        // git takes the last line that starts a signature as its start, so
+        // a signature the message quotes stays in the message.
+        let (mut at, mut cut) = (0, message.len());
         for line in message.split_inclusive(|&b| b == b'\n') {
             if TAG_SIGNATURES.iter().any(|s| line.starts_with(s)) {
-                break;
+                cut = at;
             }
-            kept += line.len();
+            at += line.len();
         }
-        message.truncate(kept);
+        message.truncate(cut);
     }
 
     let mut idents = Vec::new();
@@ -143,6 +145,15 @@ mod tests {
     fn the_message_has_no_signature_in_a_tag() {
         let tag = b"object 0\ntagger T <t@x.example> 1 +0000\n\nv1\n-----BEGIN SSH SIGNATURE-----\nU1NIU0lH\n-----END SSH SIGNATURE-----\n";
         assert_eq!(read(tag).message, b"v1\n");
+    }
+
+    #[test]
+    fn a_tag_keeps_a_signature_its_message_quotes() {
+        let tag = b"object 0\ntagger T <t@x.example> 1 +0000\n\nv1\n-----BEGIN PGP SIGNATURE-----\nquoted\n-----END PGP SIGNATURE-----\n/Users/jdoe/x\n-----BEGIN SSH SIGNATURE-----\nU1NIU0lH\n-----END SSH SIGNATURE-----\n";
+        assert_eq!(
+            read(tag).message,
+            b"v1\n-----BEGIN PGP SIGNATURE-----\nquoted\n-----END PGP SIGNATURE-----\n/Users/jdoe/x\n"
+        );
     }
 
     #[test]

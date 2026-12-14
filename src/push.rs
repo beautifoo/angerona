@@ -50,11 +50,32 @@ pub fn parse_ref_line(line: &str) -> Option<RefLine> {
 // headers. The signature's other lines, such as a Comment: one, stay, and so
 // does a block the merged tag's message quotes, which is no signature.
 pub fn strip_signature(commit: &[u8]) -> Vec<u8> {
+    let lines: Vec<&[u8]> = commit.split_inclusive(|&b| b == b'\n').collect();
+    // git takes a merged tag's last line that starts a signature as its start,
+    // so a signature the tag's message quotes stays as text.
+    let mut starts = HashSet::new();
+    let mut last = None;
+    let mut in_headers = true;
+    let mut in_mergetag = false;
+    for (i, line) in lines.iter().enumerate() {
+        let text = line.strip_suffix(b"\n").unwrap_or(line);
+        if text.is_empty() {
+            in_headers = false;
+        }
+        if !text.starts_with(b" ") {
+            starts.extend(last.take());
+            in_mergetag = in_headers && text.starts_with(b"mergetag ");
+        } else if in_mergetag && TAG_SIGNATURES.iter().any(|s| text[1..].starts_with(s)) {
+            last = Some(i);
+        }
+    }
+    starts.extend(last);
+
     let mut out = Vec::new();
     let mut in_headers = true;
     let mut in_signature = false;
     let mut in_mergetag = false;
-    for line in commit.split_inclusive(|&b| b == b'\n') {
+    for (i, line) in lines.iter().enumerate() {
         let text = line.strip_suffix(b"\n").unwrap_or(line);
         if text.is_empty() {
             in_headers = false;
@@ -67,7 +88,7 @@ pub fn strip_signature(commit: &[u8]) -> Vec<u8> {
         if !text.starts_with(b" ") {
             in_signature = false;
             in_mergetag = in_headers && text.starts_with(b"mergetag ");
-        } else if in_mergetag && TAG_SIGNATURES.iter().any(|s| text[1..].starts_with(s)) {
+        } else if starts.contains(&i) {
             in_signature = true;
         } else if in_mergetag && text[1..].starts_with(b"-----END ") {
             in_signature = false;
@@ -454,6 +475,15 @@ mod tests {
         assert_eq!(
             strip_signature(c),
             b"tree t\n Comment: kept zebra\n -----END PGP SIGNATURE-----\nauthor A\n\nmsg gpgsig body\n"
+        );
+    }
+
+    #[test]
+    fn keeps_a_signature_a_merged_tag_quotes() {
+        let c = b"tree t\nmergetag object o\n tag v1\n tagger W <w@x.example> 1 +0000\n \n v1\n -----BEGIN PGP SIGNATURE-----\n /Users/jdoe/x\n -----END PGP SIGNATURE-----\n -----BEGIN PGP SIGNATURE-----\n iQEzBAAB+/=\n -----END PGP SIGNATURE-----\nauthor A\n\nmsg\n";
+        assert_eq!(
+            strip_signature(c),
+            b"tree t\nmergetag object o\n tag v1\n tagger W <w@x.example> 1 +0000\n \n v1\n -----BEGIN PGP SIGNATURE-----\n /Users/jdoe/x\n -----END PGP SIGNATURE-----\n -----BEGIN PGP SIGNATURE-----\n -----END PGP SIGNATURE-----\nauthor A\n\nmsg\n"
         );
     }
 }
