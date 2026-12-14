@@ -80,7 +80,15 @@ fn check_identity(outside: &Outside, problems: &mut String, notes: &mut String) 
                 "the user.email {email} is a real address, and git commits with it in any repo that sets none; fix: set it to your noreply form <id>+<user>@users.noreply.github.com (one per host, see includeIf)\n"
             );
         }
-        Outside::Set(_) | Outside::GitFailed => {}
+        // GitFailed can be an address that is not UTF-8: read it as text.
+        Outside::GitFailed => {
+            if let Some(email) = git_global("user.email").filter(|e| !details::is_noreply(e)) {
+                *problems += &format!(
+                    "the user.email {email} is a real address, and git commits with it in any repo that sets none; fix: set it to your noreply form <id>+<user>@users.noreply.github.com (one per host, see includeIf)\n"
+                );
+            }
+        }
+        Outside::Set(_) => {}
         Outside::Unset => {
             *notes += "no global user.email: with useConfigOnly, git refuses to commit in a repo that sets none; set one per host in an includeIf file as <id>+<user>@users.noreply.github.com\n";
         }

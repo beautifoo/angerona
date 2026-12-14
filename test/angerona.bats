@@ -1524,6 +1524,16 @@ good_setup() {
 	has "me@real.example is a real address"
 }
 
+# An address with bytes that are not UTF-8 is still one git commits with.
+@test "doctor flags a real email that is not UTF-8" {
+	only_git
+	good_setup
+	git config --global user.email "$(printf 'me\377@real.example')"
+	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
+	[ "$status" -eq 1 ]
+	has "@real.example is a real address"
+}
+
 @test "doctor flags the hook switched off" {
 	only_git
 	good_setup
