@@ -399,6 +399,14 @@ push_unchecked() {
 	[ "$status" -eq 0 ]
 }
 
+# Only a branch's own name is checked as a branch name, as before.
+@test "a push to a login-named ref under refs/remotes passes" {
+	repo
+	commit a.txt hello
+	run git push origin HEAD:refs/remotes/upstream/jdoe/fix
+	[ "$status" -eq 0 ]
+}
+
 @test "a home path to a private remote blocks" {
 	repo
 	commit a.txt /Users/jdoe/x
@@ -916,6 +924,29 @@ HOOK='f() { if command -v angerona >/dev/null 2>&1; then angerona check-push "$@
 	git branch -q -D jdoe/x
 	run "$AG" scan
 	has "ref refs/remotes/origin/jdoe/x  login jdoe"
+	has "a remote has this name"
+}
+
+# git allows a slash in a remote name.
+@test "scan reads a remote name that holds a slash and the login" {
+	repo
+	commit a.txt hello
+	git init -q --bare "$BATS_TEST_TMPDIR/fork.git"
+	git remote add fork/jdoe "$BATS_TEST_TMPDIR/fork.git"
+	git push --no-verify -q fork/jdoe main
+	run "$AG" scan
+	lacks "login jdoe"
+}
+
+@test "scan matches a pushed branch to a remote name with a slash" {
+	repo
+	commit a.txt hello
+	git branch jdoe/y
+	git init -q --bare "$BATS_TEST_TMPDIR/team.git"
+	git remote add team/up "$BATS_TEST_TMPDIR/team.git"
+	git push --no-verify -q team/up main jdoe/y
+	run "$AG" scan
+	has "ref refs/heads/jdoe/y  login jdoe"
 	has "a remote has this name"
 }
 

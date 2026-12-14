@@ -55,11 +55,16 @@ fn findings(
         ));
     }
     // A branch name a remote-tracking ref has is one a remote has; a pushed
-    // branch gets one line, its local name's when it has one.
+    // branch gets one line, its local name's when it has one. A remote name
+    // may hold a slash, so the longest one that fits is the remote.
+    let mut remotes: Vec<String> = repo.remote_names().iter().map(|r| r.to_string()).collect();
+    remotes.sort_by_key(|r| Reverse(r.len()));
     let remote_branch = |name: &str| {
-        name.strip_prefix("refs/remotes/")
-            .and_then(|r| r.split_once('/'))
-            .map(|(_, branch)| branch.to_string())
+        let rest = name.strip_prefix("refs/remotes/")?;
+        remotes
+            .iter()
+            .find_map(|r| rest.strip_prefix(r.as_str())?.strip_prefix('/'))
+            .map(str::to_string)
     };
     let remote_branches: HashSet<String> =
         refs.iter().filter_map(|(n, _)| remote_branch(n)).collect();
@@ -68,14 +73,17 @@ fn findings(
         .filter_map(|(n, _)| n.strip_prefix("refs/heads/"))
         .collect();
     for (name, target) in &refs {
-        let hint = match (name.strip_prefix("refs/heads/"), remote_branch(name)) {
+        let branch = remote_branch(name);
+        let hint = match (name.strip_prefix("refs/heads/"), &branch) {
             (Some(b), _) if remote_branches.contains(b) => Some(PUSHED_REF),
             (_, Some(b)) if local.contains(b.as_str()) => None,
             (_, Some(_)) => Some(PUSHED_REF),
             _ => Some(IN_REF),
         };
         if let Some(hint) = hint {
-            for h in m.find_ref(name) {
+            // A remote-tracking name is checked as the branch name it holds.
+            let checked = branch.map_or_else(|| name.clone(), |b| format!("refs/heads/{b}"));
+            for h in m.find_ref(&checked) {
                 history.push(Finding::new(format!("ref {name}"), &h, hint));
             }
         }
