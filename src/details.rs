@@ -92,13 +92,27 @@ fn command_line(program: &str, args: &[&str]) -> Option<String> {
     (out.status.success() && !line.is_empty()).then_some(line)
 }
 
-// An environment boolean as git reads it: true, yes, on or a non-zero number;
-// unset, empty, false, no, off or 0 is false.
+// An environment boolean as git reads it; unset is false.
 fn env_true(name: &str) -> bool {
-    env::var(name).is_ok_and(|v| match v.trim().to_ascii_lowercase().as_str() {
-        "true" | "yes" | "on" => true,
-        n => n.parse::<i64>().is_ok_and(|n| n != 0),
-    })
+    env::var(name).is_ok_and(|v| git_bool(&v))
+}
+
+// A boolean as git reads one: true, yes, on, or a non-zero number in git's
+// form (0x hex, a leading 0 for octal, a k, m or g suffix). Empty, false, no,
+// off and 0 are false; git refuses anything else, so it never gets this far.
+fn git_bool(value: &str) -> bool {
+    let value = value.trim().to_ascii_lowercase();
+    if ["true", "yes", "on"].contains(&value.as_str()) {
+        return true;
+    }
+    let number = value.strip_suffix(['k', 'm', 'g']).unwrap_or(&value);
+    let digits = number.trim_start_matches(['-', '+']);
+    let parsed = match digits.strip_prefix("0x") {
+        Some(hex) => i64::from_str_radix(hex, 16),
+        None if digits.len() > 1 && digits.starts_with('0') => i64::from_str_radix(digits, 8),
+        None => digits.parse::<i64>(),
+    };
+    parsed.is_ok_and(|n| n != 0)
 }
 
 // The system config file git itself reads. Its build picks the place
@@ -424,6 +438,22 @@ mod tests {
         let found = config_values(&[a], "user.email");
         fs::remove_dir_all(&dir).unwrap();
         assert_eq!(found.len(), 2);
+    }
+
+    #[test]
+    fn git_reads_these_as_true() {
+        assert_eq!(
+            ["1", "true", "Yes", "on", "0x1", "010", "1k", "-1", "+2"].map(git_bool),
+            [true; 9]
+        );
+    }
+
+    #[test]
+    fn git_reads_these_as_false() {
+        assert_eq!(
+            ["0", "", "false", "no", "OFF", "0x0", "00", "0k", "nonsense"].map(git_bool),
+            [false; 9]
+        );
     }
 
     #[test]
