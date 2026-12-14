@@ -427,6 +427,24 @@ push_unchecked() {
 	has "note: not asking private $BATS_TEST_TMPDIR/origin.git what it holds"
 }
 
+@test "the private-push note shows a remote under home as ~" {
+	repo
+	git init -q --bare "$HOME/origin.git"
+	git remote set-url origin "$HOME/origin.git"
+	commit a.txt hello
+	ANGERONA_TEST_VISIBILITY=private run git push origin main
+	has "note: not asking private ~/origin.git what it holds"
+}
+
+@test "the private-push note shows a file:// remote under home as ~" {
+	repo
+	git init -q --bare "$HOME/origin.git"
+	git remote set-url origin "file://$HOME/origin.git"
+	commit a.txt hello
+	ANGERONA_TEST_VISIBILITY=private run git push origin main
+	has "note: not asking private file://~/origin.git what it holds"
+}
+
 @test "my email to a private remote passes" {
 	repo
 	printf 'hello\n' >a.txt
@@ -1001,6 +1019,25 @@ good_setup() {
 	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
 	[ "$status" -eq 1 ]
 	has "user.signingkey in $BATS_TEST_TMPDIR/work.gitconfig"
+}
+
+@test "doctor shows a config file under home as ~" {
+	only_git
+	good_setup
+	git config --file "$HOME/keys.gitconfig" user.signingkey me@real.example
+	git config --file "$HOME/keys.gitconfig" user.email me@keys.example
+	git config --global include.path "$HOME/keys.gitconfig"
+	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
+	has "user.signingkey in ~/keys.gitconfig"
+	has "  me@keys.example (~/keys.gitconfig)"
+}
+
+@test "doctor shows a git under home as ~" {
+	mkdir -p "$HOME/oldbin"
+	printf '#!/bin/sh\necho "git version 2.39.5"\n' >"$HOME/oldbin/git"
+	chmod +x "$HOME/oldbin/git"
+	PATH=$HOME/oldbin:$PATH run "$AG" doctor
+	has "~/oldbin/git (git version 2.39.5) skips config hooks"
 }
 
 @test "doctor passes an SSH key given in full" {

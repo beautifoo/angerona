@@ -64,6 +64,17 @@ fn home_dir() -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
+// The path with the home folder written as ~, so what angerona prints about
+// your setup can be pasted somewhere public.
+pub fn tilde(path: &str) -> String {
+    let home = env::var("HOME").unwrap_or_default();
+    let home = home.trim_end_matches('/');
+    match path.strip_prefix(home).filter(|rest| rest.starts_with('/')) {
+        Some(rest) if !home.is_empty() => format!("~{rest}"),
+        _ => path.to_string(),
+    }
+}
+
 // $XDG_CONFIG_HOME when absolute, else ~/.config, as git does.
 fn config_home() -> Option<PathBuf> {
     match env::var_os("XDG_CONFIG_HOME").map(PathBuf::from) {

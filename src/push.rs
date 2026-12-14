@@ -1,4 +1,5 @@
 use crate::{
+    details::tilde,
     identity::TAG_SIGNATURES,
     public::{self, Visibility, without_credentials},
 };
@@ -142,10 +143,13 @@ fn held(
         } else {
             "not asking private"
         };
-        eprintln!(
-            "angerona: note: {why} {} what it holds, scanning the whole history",
-            without_credentials(url)
-        );
+        // A local remote's path may hold the home folder: shown as ~.
+        let shown = without_credentials(url);
+        let shown = match shown.strip_prefix("file://") {
+            Some(path) => format!("file://{}", tilde(path)),
+            None => tilde(&shown),
+        };
+        eprintln!("angerona: note: {why} {shown} what it holds, scanning the whole history");
         return Vec::new();
     };
     let mut held = Vec::new();

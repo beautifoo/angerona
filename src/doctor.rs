@@ -12,17 +12,6 @@ fn executable(path: &Path) -> bool {
     fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
 }
 
-// The path with the home folder written as ~, so doctor's output can be
-// pasted somewhere public.
-fn tilde(path: &str) -> String {
-    let home = env::var("HOME").unwrap_or_default();
-    let home = home.trim_end_matches('/');
-    match path.strip_prefix(home).filter(|rest| rest.starts_with('/')) {
-        Some(rest) if !home.is_empty() => format!("~{rest}"),
-        _ => path.to_string(),
-    }
-}
-
 // git config on the global files and what they include, read as a push from
 // any repo reads them: from / with no GIT_DIR, so a plain include counts and
 // no includeIf on a gitdir or branch matches.
@@ -129,7 +118,8 @@ fn check_signing_key(machine: &details::Machine, problems: &mut String) {
     for (key, file) in details::config_values(&machine.config_files, "user.signingkey") {
         if key.contains('@') && !key.starts_with("key::") {
             *problems += &format!(
-                "user.signingkey in {file} looks like an email, which signs commits with it as the key name; fix: set it to the key fingerprint\n"
+                "user.signingkey in {} looks like an email, which signs commits with it as the key name; fix: set it to the key fingerprint\n",
+                details::tilde(&file)
             );
         }
     }
@@ -166,7 +156,7 @@ fn report(problems: &str, notes: &str, found: Option<String>) {
     if let Some(path) = found {
         println!(
             "angerona: pushes from this shell find angerona at {}",
-            tilde(&path)
+            details::tilde(&path)
         );
     }
 }
@@ -180,6 +170,7 @@ fn print_emails(details: &details::Details) {
         verdict::repo_own_email(&details::email_facts(details)).filter(|e| !details::is_noreply(e));
     println!("angerona: emails kept out of pushes:");
     for (email, place) in &details.emails {
+        let place = details::tilde(place);
         if own_here.as_ref() == Some(email) {
             println!("  {email} ({place}; {OWN_HERE})");
         } else {
@@ -215,16 +206,16 @@ fn check_gits(problems: &mut String, notes: &mut String) {
         }
     }
 
-    let dir = |g: &Path| g.parent().unwrap_or(g).display().to_string();
+    let dir = |g: &Path| shown(g.parent().unwrap_or(g));
     for (g, version) in bad {
         let fix = match good {
             None => NEW_GIT.to_string(),
             Some(good) if g == first => format!("put {} before {} on PATH", dir(good), dir(g)),
-            Some(good) => format!("point any app that uses it at {}", good.display()),
+            Some(good) => format!("point any app that uses it at {}", shown(good)),
         };
         let msg = format!(
             "{} ({version}) skips config hooks, so a commit or push made with it is not checked; fix: {fix}\n",
-            g.display()
+            shown(g)
         );
         if g == first {
             *problems += &msg;
@@ -247,6 +238,11 @@ fn gits_on_path() -> Vec<PathBuf> {
     gits
 }
 
+// A git or folder path as doctor prints it, with the home folder as ~.
+fn shown(path: &Path) -> String {
+    details::tilde(&path.display().to_string())
+}
+
 // Why the first git on PATH, the one that runs config hooks here, can't run
 // the hook; None when it can.
 pub fn git_skips_hooks() -> Option<String> {
@@ -254,7 +250,7 @@ pub fn git_skips_hooks() -> Option<String> {
         return Some("there is no git on PATH".to_string());
     };
     let version = version_line(&first);
-    (!new_enough(&version)).then(|| format!("{} ({version}) skips config hooks", first.display()))
+    (!new_enough(&version)).then(|| format!("{} ({version}) skips config hooks", shown(&first)))
 }
 
 // The first line git --version prints on stdout, past any warning, or on
