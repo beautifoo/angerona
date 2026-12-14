@@ -1,5 +1,5 @@
 use crate::{
-    details::tilde,
+    details::{tilde, tilde_within},
     identity::TAG_SIGNATURES,
     public::{self, Visibility, without_credentials},
 };
@@ -164,15 +164,17 @@ fn held(
         } else {
             "not asking private"
         };
-        // A local remote's path may hold the home folder: shown as ~. git
-        // ignores the host of a file:// URL, so the path starts at its slash.
+        // A remote's path may hold the home folder, after a host too: shown
+        // as ~. git ignores the user, password and host of a file:// URL, so
+        // its path starts at the slash, and the user and password go.
         let shown = without_credentials(url);
         let shown = match shown.strip_prefix("file://") {
             Some(rest) => {
                 let (host, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
+                let host = host.rsplit_once('@').map_or(host, |(_, h)| h);
                 format!("file://{host}{}", tilde(path))
             }
-            None => tilde(&shown),
+            None => tilde_within(&shown),
         };
         eprintln!("angerona: note: {why} {shown} what it holds, scanning the whole history");
         return Vec::new();

@@ -463,6 +463,26 @@ push_unchecked() {
 	has "note: not asking private file://localhost~/origin.git what it holds"
 }
 
+# git ignores the user and password of a file:// URL, so the push works.
+@test "the private-push note drops a file:// remote's user and password" {
+	repo
+	git init -q --bare "$HOME/origin.git"
+	git remote set-url origin "file://me:secret@localhost$HOME/origin.git"
+	commit a.txt hello
+	ANGERONA_TEST_VISIBILITY=private run git push origin main
+	has "note: not asking private file://localhost~/origin.git what it holds"
+	lacks "secret"
+}
+
+# A remote's path can hold the home folder after a host too.
+@test "the private-push note shows a home path after a host as ~" {
+	repo
+	commit a.txt hello
+	sha=$(git rev-parse HEAD)
+	run env ANGERONA_TEST_VISIBILITY=private "$AG" check-push origin "localhost:$HOME/origin.git" <<<"refs/heads/main $sha refs/heads/main 0000000000000000000000000000000000000000"
+	has "note: not asking private localhost:~/origin.git what it holds"
+}
+
 @test "my email to a private remote passes" {
 	repo
 	printf 'hello\n' >a.txt

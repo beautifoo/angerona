@@ -78,6 +78,28 @@ pub fn tilde(path: &str) -> String {
     }
 }
 
+// The text with the home folder written as ~ wherever a path starts with it,
+// as after the host of an ssh or scp URL (host:/Users/<login>/r.git).
+pub fn tilde_within(text: &str) -> String {
+    let home = env::var("HOME").unwrap_or_default();
+    let home = home.trim_end_matches('/');
+    if home.is_empty() {
+        return text.to_string();
+    }
+    let (mut out, mut rest) = (String::new(), text);
+    while let Some(i) = rest.find(home) {
+        let after = &rest[i + home.len()..];
+        out.push_str(&rest[..i]);
+        if after.is_empty() || after.starts_with('/') {
+            out.push('~');
+        } else {
+            out.push_str(home);
+        }
+        rest = after;
+    }
+    out + rest
+}
+
 // $XDG_CONFIG_HOME when absolute, else ~/.config, as git does.
 fn config_home() -> Option<PathBuf> {
     match env::var_os("XDG_CONFIG_HOME").map(PathBuf::from) {
