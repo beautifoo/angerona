@@ -327,7 +327,7 @@ push_unchecked() {
 	(
 		cd "$BATS_TEST_TMPDIR/up"
 		printf 'two\n' >>a.txt
-		git -c user.email=bob@corp.example commit -qam two
+		git -c user.name=Bob -c user.email=bob@corp.example commit -qam two
 		git push -q "$BATS_TEST_TMPDIR/upstream.git" main
 	)
 	git remote add upstream "$BATS_TEST_TMPDIR/upstream.git"
@@ -414,6 +414,51 @@ push_unchecked() {
 	run git push origin main
 	[ "$status" -eq 1 ]
 	has "header  email me@home.example"
+}
+
+# Merges a hand-made signed tag whose tagger is $1 into main.
+merge_tag() {
+	head=$(git rev-parse HEAD)
+	me='Tester <1+tester@users.noreply.github.com> 1 +0000'
+	printf '%s\n' "tree $(git rev-parse 'HEAD^{tree}')" "parent $head" "author $me" "committer $me" \
+		"mergetag object $head" ' type commit' ' tag v1' " tagger $1 1 +0000" ' ' \
+		' v1' ' -----BEGIN PGP SIGNATURE-----' ' ' ' iQEzBAABCAAd' ' -----END PGP SIGNATURE-----' \
+		'' 'Merge tag v1' >"$BATS_TEST_TMPDIR/merge"
+	git update-ref refs/heads/main "$(git hash-object -t commit -w "$BATS_TEST_TMPDIR/merge")"
+}
+
+@test "your merged tag under an old email is checked" {
+	repo
+	commit a.txt hello
+	git push -q origin main
+	merge_tag 'Tester <me@old-personal.example>'
+	run git push origin main
+	[ "$status" -eq 1 ]
+	has "mergetag tagger  email me@old-personal.example"
+}
+
+# Merging upstream's signed release stays quiet.
+@test "a stranger's merged tag passes" {
+	repo
+	commit a.txt hello
+	git push -q origin main
+	merge_tag 'Bob <bob@corp.example>'
+	run git push origin main
+	[ "$status" -eq 0 ]
+}
+
+# Published counts a private remote too; a public one may still lack it.
+@test "your old-email commit a private remote has is checked on a public one" {
+	repo
+	printf 'hello\n' >a.txt
+	git add a.txt
+	GIT_COMMITTER_EMAIL=me@old-personal.example git commit -qm a
+	ANGERONA_TEST_VISIBILITY=private git push -q origin main
+	git init -q --bare "$BATS_TEST_TMPDIR/public.git"
+	git remote add public "$BATS_TEST_TMPDIR/public.git"
+	run git push public main
+	[ "$status" -eq 1 ]
+	has me@old-personal.example
 }
 
 @test "a tag on a tree is checked" {
@@ -1193,7 +1238,7 @@ HOOK='f() { if command -v angerona >/dev/null 2>&1; then angerona check-push "$@
 @test "scan skips a colleague's machine-guessed email" {
 	repo
 	commit a.txt hello
-	GIT_COMMITTER_EMAIL=pat@pats-laptop.local git commit -q --amend --no-edit --allow-empty
+	GIT_COMMITTER_NAME=Pat GIT_COMMITTER_EMAIL=pat@pats-laptop.local git commit -q --amend --no-edit --allow-empty
 	run "$AG" scan
 	[ "$status" -eq 0 ]
 }
@@ -1210,10 +1255,20 @@ HOOK='f() { if command -v angerona >/dev/null 2>&1; then angerona check-push "$@
 @test "scan skips others' chosen emails" {
 	repo
 	commit a.txt hello
-	GIT_COMMITTER_EMAIL=bob@corp.example git commit -q --amend --no-edit --allow-empty
+	GIT_COMMITTER_NAME=Bob GIT_COMMITTER_EMAIL=bob@corp.example git commit -q --amend --no-edit --allow-empty
 	run "$AG" scan
 	[ "$status" -eq 0 ]
 	lacks bob@corp.example
+}
+
+# Before a repo goes public: an old email of yours no config holds any more.
+@test "scan reports an old email under your name" {
+	repo
+	commit a.txt hello
+	GIT_COMMITTER_EMAIL=me@old-personal.example git commit -q --amend --no-edit --allow-empty
+	run "$AG" scan
+	[ "$status" -eq 1 ]
+	has me@old-personal.example
 }
 
 @test "scan reports every email with --all-emails" {

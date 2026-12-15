@@ -98,8 +98,8 @@ All of it is found on the machine, with nothing to list by hand.
   `GIT_AUTHOR_EMAIL` and `GIT_COMMITTER_EMAIL`. A noreply address (GitHub's
   `<id>+<user>@users.noreply.github.com` and the like) is safe to publish and
   never counts. An email set in no git config on this machine is caught only as
-  the committer of an unpublished commit, or the tagger of a tag on one or of a
-  tag under one of your git names (`user.name`).
+  the committer of an unpublished commit, the tagger of a tag on one, or in a
+  committer or tagger field under one of your git names (`user.name`).
   The repo's own email, the email git uses in this repo, when it differs from
   the one git uses outside any repo, is never reported in that repo: it is
   the identity the repo is meant to carry. A repo that sets none gets the one
@@ -132,8 +132,9 @@ as `Co-authored-by`, commit and tag messages, and the remote branch name.
 - For a public repo, another person's email is flagged only as the committer
   of an unpublished commit, or the tagger of a tag on one. A fork sync or a
   patch you apply stays quiet, and so do upstream's tags on commits an
-  upstream branch holds. A tag under your git name counts whatever its
-  commit: an old tag of yours may carry an email you no longer use.
+  upstream branch holds. A commit or tag under your git name counts even when
+  a remote has it, a private one too: an old one of yours may carry an email
+  you no longer use. A merged signed tag counts only under your name.
 
 It lists each finding with where it is, then each fix once. Then, with a
 terminal, it asks:
@@ -182,8 +183,8 @@ Run it in the repo. It checks every commit on every ref and every file in the
 current tree, and checks every commit as unpublished, since going public
 publishes them all. Your details are listed first, one line per place, then one
 line per email address, in any letter case, with how often it appears and its
-newest and oldest commit (first, last). Other emails are reported only when
-they look machine-guessed from your login, as an old machine of yours would make them (`<login>@host`,
+newest and oldest commit (first, last). Other emails are reported only under
+your git name, or when they look machine-guessed from your login, as an old machine of yours would make them (`<login>@host`,
 `<login>@host.local`); `angerona scan --all-emails` lists them all. It changes nothing:
 it reports, and tells you how to fix it. History is fixed with `git filter-repo`, keeping its mailmap file
 outside the repo so the old address isn't published. A commit a remote already

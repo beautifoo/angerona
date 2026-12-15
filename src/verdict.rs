@@ -97,30 +97,28 @@ impl Verdict {
     // matcher looks for those) nor noreply nor empty, which names nobody, and
     // only in an unpublished commit or a tag on one: there the committer and
     // tagger fields say who ran git, so fork syncs, upstream tags and patches
-    // you apply stay quiet. A tagger under one of your names counts on a
-    // pushed commit too: an old tag of yours may carry an email no config
-    // holds any more. A scan marks every commit and tag unpublished. A push
-    // reports emails only to a public repo. Why a scan narrows it: on a team
-    // repo, thousands of other people's emails bury the findings, so it
-    // reports one only when it looks machine-guessed from your login, your
-    // own old machine, or with --all-emails.
+    // you apply stay quiet. A merged tag's tagger never counts that way:
+    // merging upstream's signed release is common. Under one of your names,
+    // any of these counts whatever was pushed before: an old commit or tag of
+    // yours may carry an email no config holds any more, and published may
+    // mean only a private remote has it. A scan marks every commit and tag
+    // unpublished. A push reports emails only to a public repo. Why a scan
+    // narrows it: on a team repo, thousands of other people's emails bury the
+    // findings, so it reports one only when it is under your name, looks
+    // machine-guessed from your login, your own old machine, or with
+    // --all-emails.
     pub fn keeps(&self, f: &Finding) -> bool {
         let address = f.address.as_deref().unwrap_or_default();
         if self.repo_own.as_deref() == Some(&address.to_lowercase()) {
             return false;
         }
-        let your_tag = f
-            .ident
-            .as_ref()
-            .is_some_and(|(_, _, field)| field == "tagger")
+        let field = f.ident.as_ref().map(|(_, _, field)| field.as_str());
+        let your_name = f.named
             && f.name
                 .as_ref()
                 .is_some_and(|n| self.facts.names.contains(&n.trim().to_lowercase()));
-        if f.named
-            && (!(f.unpublished || your_tag)
-                || address.is_empty()
-                || is_noreply(address)
-                || self.yours(address))
+        let counts = (f.unpublished && field != Some("mergetag tagger")) || your_name;
+        if f.named && (!counts || address.is_empty() || is_noreply(address) || self.yours(address))
         {
             return false;
         }
@@ -130,7 +128,7 @@ impl Verdict {
                 let local = address.rsplit_once('@').map(|(l, _)| l.to_lowercase());
                 let guessed = machine_guessed(address)
                     && self.facts.login.as_deref().map(str::to_lowercase) == local;
-                f.kind != Kind::Email || self.yours(address) || all_emails || guessed
+                f.kind != Kind::Email || self.yours(address) || all_emails || guessed || your_name
             }
         }
     }
@@ -274,22 +272,41 @@ mod tests {
 
     // An old tag of yours under an email no config holds any more.
     #[test]
-    fn an_unknown_tagger_email_under_your_name_is_kept_on_a_public_push() {
+    fn an_unknown_tagger_email_under_your_name_is_kept_but_on_a_private_push() {
         let f = Finding {
             name: Some(" Jane DOE ".to_string()),
             ..named("tagger", "me@old.example", false)
         };
-        assert_eq!(in_every_mode(&f), [true, false, false, true]);
+        assert_eq!(in_every_mode(&f), [true, false, true, true]);
     }
 
-    // A published commit is public already, whoever committed it.
+    // Published may mean a private remote has it: a public one may not.
     #[test]
-    fn an_unknown_committer_email_under_your_name_on_published_is_never_kept() {
+    fn an_unknown_committer_email_under_your_name_is_kept_but_on_a_private_push() {
         let f = Finding {
             name: Some("Jane Doe".to_string()),
             ..named("committer", "me@old.example", false)
         };
+        assert_eq!(in_every_mode(&f), [true, false, true, true]);
+    }
+
+    // Merging upstream's signed release is no tag of yours.
+    #[test]
+    fn a_strangers_merged_tag_is_never_kept() {
+        let f = Finding {
+            name: Some("Bob".to_string()),
+            ..named("mergetag tagger", "bob@corp.example", true)
+        };
         assert_eq!(in_every_mode(&f), [false; 4]);
+    }
+
+    #[test]
+    fn your_merged_tag_under_an_unknown_email_is_kept_but_on_a_private_push() {
+        let f = Finding {
+            name: Some("Jane Doe".to_string()),
+            ..named("mergetag tagger", "me@old.example", false)
+        };
+        assert_eq!(in_every_mode(&f), [true, false, true, true]);
     }
 
     #[test]

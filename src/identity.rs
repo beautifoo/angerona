@@ -113,8 +113,20 @@ pub fn read(raw: &[u8]) -> Object {
 
     let mut idents = Vec::new();
     let mut header = Vec::new();
+    // A merged tag's header goes on over the lines that start with a space;
+    // its tagger line stays in the header too.
+    let mut in_mergetag = false;
     for raw_line in headers.split(|&b| b == b'\n') {
         let line = String::from_utf8_lossy(raw_line);
+        if !line.starts_with(' ') {
+            in_mergetag = line.starts_with("mergetag ");
+        } else if in_mergetag
+            && let Some(i) = line
+                .strip_prefix(" tagger ")
+                .and_then(|rest| ident("mergetag tagger", rest))
+        {
+            idents.push(i);
+        }
         let mut named = false;
         for field in ["author", "committer", "tagger"] {
             // A line with no <email> to read stays in the header.
@@ -161,6 +173,19 @@ mod tests {
                 ("committer", "c@x.example"),
                 ("Co-authored-by", "b@x.example"),
                 ("Signed-off-by", "d@x.example"),
+            ]
+        );
+    }
+
+    // Only inside a mergetag header: a " tagger" line elsewhere is no tag's.
+    #[test]
+    fn reads_a_merged_tags_tagger() {
+        let commit = b"tree 0\nmergetag object 1\n type commit\n tag v1\n tagger W <w@x.example> 1 +0000\n \n v1\ncommitter C <c@x.example> 1 +0000\n\nmerge\n";
+        assert_eq!(
+            fields(&read(commit)),
+            [
+                ("mergetag tagger", "w@x.example"),
+                ("committer", "c@x.example")
             ]
         );
     }

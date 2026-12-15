@@ -135,11 +135,15 @@ fn object_findings(raw: &[u8], id: ObjectId, m: &Matcher) -> Vec<Finding> {
     let message_hint = if is_tag { IN_TAG } else { IN_MESSAGE };
     found.extend(item_findings(m, &object, &message, message_hint));
     for i in &o.idents {
-        if ["committer", "tagger"].contains(&i.field.as_str()) {
+        if ["committer", "tagger", "mergetag tagger"].contains(&i.field.as_str()) {
             found.push(Finding {
                 at: format!("{object} {}", i.field),
                 what: format!("email {}", i.email),
-                hint: ident_hint(&i.field),
+                hint: if i.field == "mergetag tagger" {
+                    IN_HEADER
+                } else {
+                    ident_hint(&i.field)
+                },
                 kind: HitKind::Email,
                 address: Some(i.email.clone()),
                 ident: Some((kind, hash.clone(), i.field.clone())),
