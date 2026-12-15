@@ -43,11 +43,11 @@ pub fn is_local(url: &str) -> bool {
 }
 
 // Git gives the URL with its credentials, which can sit in the user field
-// too: a URL is shown without either. Git takes some URLs gix can't read
-// (a bad percent escape), so those lose everything up to the last @ before
-// the path by hand. So does an scp URL, which gix doesn't read with a
-// bracketed IPv6 host: its host ends at the first colon outside brackets,
-// before any slash, and a user ends at the last @ before that.
+// too: a URL is shown without either, and otherwise as written (gix would
+// rewrite an empty port as %3A, and can't read some URLs git takes). A URL
+// loses everything up to the last @ before its path. An scp URL's host ends
+// at the first colon outside brackets, before any slash, and a user ends at
+// the last @ before that.
 pub fn without_credentials(url: &str) -> String {
     // git's <helper>::<address> remote: a scheme-like name, then ::.
     if let Some((name, address)) = url.split_once("::")
@@ -58,36 +58,24 @@ pub fn without_credentials(url: &str) -> String {
     {
         return format!("{name}::{}", without_credentials(address));
     }
-    if !url.contains("://") {
-        let mut in_brackets = false;
-        let end = url.find(|c| {
-            in_brackets = (in_brackets || c == '[') && c != ']';
-            c == '/' || (c == ':' && !in_brackets)
-        });
-        return match end.filter(|&i| url[i..].starts_with(':')) {
-            Some(i) => match url[..i].rfind('@') {
-                // "[me@host]:path": the bracket stays.
-                Some(at) if url[..at].contains('[') => format!("[{}", &url[at + 1..]),
-                Some(at) => url[at + 1..].to_string(),
-                None => url.to_string(),
-            },
-            None => url.to_string(),
-        };
+    if let Some((scheme, rest)) = url.split_once("://") {
+        let (authority, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
+        let host = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
+        return format!("{scheme}://{host}{path}");
     }
-    match gix::url::parse(url) {
-        Ok(mut parsed) => {
-            parsed.set_user(None);
-            parsed.set_password(None);
-            parsed.to_bstring().to_string()
-        }
-        Err(_) => {
-            let Some((scheme, rest)) = url.split_once("://") else {
-                return url.to_string();
-            };
-            let (authority, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
-            let host = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
-            format!("{scheme}://{host}{path}")
-        }
+    let mut in_brackets = false;
+    let end = url.find(|c| {
+        in_brackets = (in_brackets || c == '[') && c != ']';
+        c == '/' || (c == ':' && !in_brackets)
+    });
+    match end.filter(|&i| url[i..].starts_with(':')) {
+        Some(i) => match url[..i].rfind('@') {
+            // "[me@host]:path": the bracket stays.
+            Some(at) if url[..at].contains('[') => format!("[{}", &url[at + 1..]),
+            Some(at) => url[at + 1..].to_string(),
+            None => url.to_string(),
+        },
+        None => url.to_string(),
     }
 }
 
@@ -329,6 +317,15 @@ mod tests {
     #[test]
     fn keeps_an_at_in_an_scp_path() {
         assert_eq!(without_credentials("host:a@b:c/r.git"), "host:a@b:c/r.git");
+    }
+
+    // gix writes an empty port back as %3A.
+    #[test]
+    fn keeps_a_url_as_written() {
+        assert_eq!(
+            without_credentials("gcrypt::rsync://me@nas:/v/r"),
+            "gcrypt::rsync://nas:/v/r"
+        );
     }
 
     #[test]
