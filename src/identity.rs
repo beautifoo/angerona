@@ -80,19 +80,25 @@ pub fn read(raw: &[u8]) -> Object {
             }
             at += line.len();
         }
-        // From there, only the armor and base64 lines are the signature, as
-        // strip_signature has it for a merged tag: any other text stays.
+        // From there to the -----END line, only the armor and base64 lines
+        // are the signature, as strip_signature has it for a merged tag: any
+        // other text stays. A dropped line leaves its newline, so each line
+        // keeps its number in the stored tag.
+        let mut in_signature = true;
         let rest: Vec<u8> = message[cut..]
             .split_inclusive(|&b| b == b'\n')
-            .filter(|line| {
+            .flat_map(|line| {
                 let text = line.strip_suffix(b"\n").unwrap_or(line);
-                !(text.starts_with(b"-----BEGIN ")
-                    || text.starts_with(b"-----END ")
-                    || text
-                        .iter()
-                        .all(|b| b.is_ascii_alphanumeric() || b"+/=".contains(b)))
+                let end = text.starts_with(b"-----END ");
+                let dropped = in_signature
+                    && (end
+                        || text.starts_with(b"-----BEGIN ")
+                        || text
+                            .iter()
+                            .all(|b| b.is_ascii_alphanumeric() || b"+/=".contains(b)));
+                in_signature &= !end;
+                if dropped { &line[text.len()..] } else { line }
             })
-            .flatten()
             .copied()
             .collect();
         message.truncate(cut);
@@ -162,7 +168,7 @@ mod tests {
     #[test]
     fn the_message_has_no_signature_in_a_tag() {
         let tag = b"object 0\ntagger T <t@x.example> 1 +0000\n\nv1\n-----BEGIN SSH SIGNATURE-----\nU1NIU0lH\n-----END SSH SIGNATURE-----\n";
-        assert_eq!(read(tag).message, b"v1\n");
+        assert_eq!(read(tag).message, b"v1\n\n\n\n");
     }
 
     // An unsigned tag whose message ends with a quoted block: its text stays.
@@ -171,8 +177,15 @@ mod tests {
         let tag = b"object 0\ntagger T <t@x.example> 1 +0000\n\nv1\n-----BEGIN PGP SIGNATURE-----\nsee /Users/jdoe/x\nQmFzZTY0\n-----END PGP SIGNATURE-----\nmore /Users/jdoe/y\n";
         assert_eq!(
             read(tag).message,
-            b"v1\nsee /Users/jdoe/x\nmore /Users/jdoe/y\n"
+            b"v1\n\nsee /Users/jdoe/x\n\n\nmore /Users/jdoe/y\n"
         );
+    }
+
+    // A path is all base64 letters: after the -----END line it is text.
+    #[test]
+    fn a_tag_keeps_a_line_after_the_signature_end() {
+        let tag = b"object 0\ntagger T <t@x.example> 1 +0000\n\nv1\n-----BEGIN PGP MESSAGE-----\nhQEMA\n-----END PGP MESSAGE-----\n/Users/jdoe/x\n";
+        assert_eq!(read(tag).message, b"v1\n\n\n\n/Users/jdoe/x\n");
     }
 
     // git counts an OpenPGP message block as a signature start too.
@@ -181,7 +194,7 @@ mod tests {
         let tag = b"object 0\ntagger T <t@x.example> 1 +0000\n\nv1\n-----BEGIN PGP SIGNATURE-----\nquoted\n-----END PGP SIGNATURE-----\n/Users/jdoe/x\n-----BEGIN PGP MESSAGE-----\nowGb\n-----END PGP MESSAGE-----\n";
         assert_eq!(
             read(tag).message,
-            b"v1\n-----BEGIN PGP SIGNATURE-----\nquoted\n-----END PGP SIGNATURE-----\n/Users/jdoe/x\n"
+            b"v1\n-----BEGIN PGP SIGNATURE-----\nquoted\n-----END PGP SIGNATURE-----\n/Users/jdoe/x\n\n\n\n"
         );
     }
 
@@ -190,7 +203,7 @@ mod tests {
         let tag = b"object 0\ntagger T <t@x.example> 1 +0000\n\nv1\n-----BEGIN PGP SIGNATURE-----\nquoted\n-----END PGP SIGNATURE-----\n/Users/jdoe/x\n-----BEGIN SSH SIGNATURE-----\nU1NIU0lH\n-----END SSH SIGNATURE-----\n";
         assert_eq!(
             read(tag).message,
-            b"v1\n-----BEGIN PGP SIGNATURE-----\nquoted\n-----END PGP SIGNATURE-----\n/Users/jdoe/x\n"
+            b"v1\n-----BEGIN PGP SIGNATURE-----\nquoted\n-----END PGP SIGNATURE-----\n/Users/jdoe/x\n\n\n\n"
         );
     }
 
