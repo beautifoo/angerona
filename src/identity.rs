@@ -82,17 +82,23 @@ pub fn read(raw: &[u8]) -> Object {
         }
         // From there to the -----END line, only the armor and base64 lines
         // are the signature, as strip_signature has it for a merged tag: any
-        // other text stays. A dropped line leaves its newline, so each line
+        // other text stays. With no -----END line it is no signature, and
+        // every line stays. A dropped line leaves its line end, so each line
         // keeps its number in the stored tag.
-        let mut in_signature = true;
-        let rest: Vec<u8> = message[cut..]
-            .split_inclusive(|&b| b == b'\n')
+        fn text(line: &[u8]) -> &[u8] {
+            let line = line.strip_suffix(b"\n").unwrap_or(line);
+            line.strip_suffix(b"\r").unwrap_or(line)
+        }
+        let armor = |text: &[u8], start: &[u8]| text.starts_with(start) && text.ends_with(b"-----");
+        let lines = || message[cut..].split_inclusive(|&b| b == b'\n');
+        let mut in_signature = lines().any(|line| armor(text(line), b"-----END "));
+        let rest: Vec<u8> = lines()
             .flat_map(|line| {
-                let text = line.strip_suffix(b"\n").unwrap_or(line);
-                let end = text.starts_with(b"-----END ");
+                let text = text(line);
+                let end = armor(text, b"-----END ");
                 let dropped = in_signature
                     && (end
-                        || text.starts_with(b"-----BEGIN ")
+                        || armor(text, b"-----BEGIN ")
                         || text
                             .iter()
                             .all(|b| b.is_ascii_alphanumeric() || b"+/=".contains(b)));
@@ -186,6 +192,33 @@ mod tests {
     fn a_tag_keeps_a_line_after_the_signature_end() {
         let tag = b"object 0\ntagger T <t@x.example> 1 +0000\n\nv1\n-----BEGIN PGP MESSAGE-----\nhQEMA\n-----END PGP MESSAGE-----\n/Users/jdoe/x\n";
         assert_eq!(read(tag).message, b"v1\n\n\n\n/Users/jdoe/x\n");
+    }
+
+    // With no -----END line, it is no signature: every line stays.
+    #[test]
+    fn a_tag_keeps_every_line_after_a_start_with_no_end() {
+        let tag = b"object 0\ntagger T <t@x.example> 1 +0000\n\nv1\n-----BEGIN PGP SIGNATURE-----\n/Users/jdoe\n";
+        assert_eq!(
+            read(tag).message,
+            b"v1\n-----BEGIN PGP SIGNATURE-----\n/Users/jdoe\n"
+        );
+    }
+
+    // An armor line ends with five dashes; text after them is no armor.
+    #[test]
+    fn a_tag_keeps_text_on_an_end_line() {
+        let tag = b"object 0\ntagger T <t@x.example> 1 +0000\n\nv1\n-----BEGIN PGP SIGNATURE-----\nQmFz\n-----END PGP SIGNATURE----- /Users/jdoe/x\n";
+        assert!(
+            read(tag)
+                .message
+                .ends_with(b"-----END PGP SIGNATURE----- /Users/jdoe/x\n")
+        );
+    }
+
+    #[test]
+    fn a_tag_drops_a_signature_with_crlf_lines() {
+        let tag = b"object 0\ntagger T <t@x.example> 1 +0000\n\nv1\r\n-----BEGIN PGP SIGNATURE-----\r\nQmFz\r\n-----END PGP SIGNATURE-----\r\n";
+        assert_eq!(read(tag).message, b"v1\r\n\r\n\r\n\r\n");
     }
 
     // git counts an OpenPGP message block as a signature start too.
