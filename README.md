@@ -99,7 +99,8 @@ All of it is found on the machine, with nothing to list by hand.
   `<id>+<user>@users.noreply.github.com` and the like) is safe to publish and
   never counts. An email set in no git config on this machine is caught only as
   the committer of an unpublished commit, the tagger of a tag on one, or in an
-  author, committer or tagger field under one of your git names (`user.name`).
+  author, committer or tagger field under one of your full git names
+  (`user.name`, two words or more).
   The repo's own email, the email git uses in this repo, when it differs from
   the one git uses outside any repo, is never reported in that repo: it is
   the identity the repo is meant to carry. A repo that sets none gets the one
@@ -132,7 +133,7 @@ as `Co-authored-by`, commit and tag messages, and the remote branch name.
 - For a public repo, another person's email is flagged only as the committer
   of an unpublished commit, or the tagger of a tag on one. A fork sync or a
   patch you apply stays quiet, and so do upstream's tags on commits an
-  upstream branch holds. A commit or tag under your git name counts even when
+  upstream branch holds. A commit or tag under your full git name counts even when
   a remote has it, a private one too: an old one of yours may carry an email
   you no longer use. A merged signed tag counts only under your name.
 

@@ -261,6 +261,12 @@ pub fn normalize_host(h: &str) -> Option<String> {
     (h.chars().count() >= 4 && !GENERIC_HOSTS.contains(&h)).then(|| h.to_string())
 }
 
+// A name of two words or more: a one-word one (Alex, dev) may be an upstream
+// stranger's too, and would block a fork sync no rewrite can fix.
+fn full_name(name: &str) -> bool {
+    name.split_whitespace().nth(1).is_some()
+}
+
 // A login this short or common would match strangers' text, whatever its case.
 pub fn weak_login(l: &str) -> bool {
     l.chars().count() < 3 || GENERIC_LOGINS.contains(&l.to_lowercase().as_str())
@@ -376,7 +382,7 @@ pub fn email_facts(d: &Details) -> EmailFacts {
         // The name git uses here too: one only this repo sets is yours, and
         // with no user.name git commits under the account's own name. git
         // var fails when useConfigOnly finds no email; the config then still
-        // has the name.
+        // has the name. A full name only, as in discover.
         names: d
             .names
             .iter()
@@ -386,7 +392,7 @@ pub fn email_facts(d: &Details) -> EmailFacts {
                     .and_then(|ident| ident.rsplit_once('<').map(|(name, _)| name.to_string()))
                     .or_else(|| command_line("git", &["config", "--get", "user.name"]))
                     .map(|n| n.trim().to_lowercase())
-                    .filter(|n| !n.is_empty() && !d.names.contains(n)),
+                    .filter(|n| full_name(n) && !d.names.contains(n)),
             )
             .collect(),
         repo_email: command_line("git", &["config", "--get", "user.email"])
@@ -419,7 +425,9 @@ pub fn discover(m: &Machine) -> Details {
         }
     }
     // Your names, for the author, committer and tagger fields: an old commit
-    // or tag of yours may carry an email no config holds any more.
+    // or tag of yours may carry an email no config holds any more. Only full
+    // names: a one-word one may be an upstream stranger's too.
+    let mut weak = Vec::new();
     let mut names: Vec<String> = Vec::new();
     let config_names = config_values(&m.config_files, "user.name");
     for name in m
@@ -427,13 +435,23 @@ pub fn discover(m: &Machine) -> Details {
         .iter()
         .chain(config_names.iter().map(|(n, _)| n))
     {
-        let name = name.trim().to_lowercase();
-        if !name.is_empty() && !names.contains(&name) {
+        let shown = name.trim();
+        let name = shown.to_lowercase();
+        if name.is_empty() || names.contains(&name) {
+            continue;
+        }
+        if full_name(&name) {
             names.push(name);
+        } else {
+            let line = format!(
+                "name {shown} is one word, too common to tell your old commits and tags by"
+            );
+            if !weak.contains(&line) {
+                weak.push(line);
+            }
         }
     }
 
-    let mut weak = Vec::new();
     let login = match &m.login {
         Some(l) if weak_login(l) => {
             weak.push(format!("login {l} is too common to match"));
@@ -597,6 +615,23 @@ mod tests {
         assert!(d.login.is_none() && d.weak.len() == 1 && d.weak[0].contains("dev"));
         m.login = Some("jdoe".to_string());
         assert_eq!(discover(&m).login, Some("jdoe".to_string()));
+    }
+
+    #[test]
+    fn only_a_full_name_tells_your_commits() {
+        let mut m = machine_with_configs(vec![]);
+        m.env_names = vec!["Jane  Doe ".to_string(), " Alex".to_string(), String::new()];
+        let d = discover(&m);
+        assert_eq!(
+            (d.names, d.weak),
+            (
+                vec!["jane  doe".to_string()],
+                vec![
+                    "name Alex is one word, too common to tell your old commits and tags by"
+                        .to_string()
+                ]
+            )
+        );
     }
 
     #[test]

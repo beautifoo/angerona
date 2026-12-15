@@ -11,7 +11,7 @@ setup() {
 	# Keep the user's git config (signing, aliases, colours) out of the tests.
 	export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=$BATS_TEST_TMPDIR/gitconfig
 	unset EMAIL GIT_AUTHOR_EMAIL GIT_COMMITTER_EMAIL
-	git config --global user.name Tester
+	git config --global user.name 'Tess Tester'
 	git config --global user.email 1+tester@users.noreply.github.com
 	git config --global init.defaultBranch main
 	# An email set only under a condition that never holds is still yours.
@@ -431,7 +431,7 @@ merge_tag() {
 	repo
 	commit a.txt hello
 	git push -q origin main
-	merge_tag 'Tester <me@old-personal.example>'
+	merge_tag 'Tess Tester <me@old-personal.example>'
 	run git push origin main
 	[ "$status" -eq 1 ]
 	has "mergetag tagger  email me@old-personal.example"
@@ -464,6 +464,9 @@ merge_tag() {
 @test "your old-email commit under git's fallback name is checked" {
 	repo
 	git config --global --unset user.name
+	# git falls back to the account's full name; a CI account may have none.
+	name=$(git var GIT_COMMITTER_IDENT 2>/dev/null | sed 's/ <.*//') || true
+	[ "$(printf '%s\n' "$name" | wc -w)" -ge 2 ] || skip "the account gives git no full name"
 	printf 'hello\n' >a.txt
 	git add a.txt
 	GIT_COMMITTER_EMAIL=me@old-personal.example git commit -qm a
@@ -472,6 +475,25 @@ merge_tag() {
 	git remote add public "$BATS_TEST_TMPDIR/public.git"
 	run git push public main
 	[ "$status" -eq 1 ]
+}
+
+# A one-word name may be an upstream stranger's too.
+@test "a one-word name of yours never matches a stranger's tag" {
+	repo
+	git config --global user.name Alex
+	commit a.txt hello
+	git push -q origin main
+	GIT_COMMITTER_NAME=Alex GIT_COMMITTER_EMAIL=alex@upstream.example git tag -a v1 -m v1
+	run git push origin v1
+	[ "$status" -eq 0 ]
+}
+
+@test "doctor notes a one-word name" {
+	only_git
+	good_setup
+	git config --global user.name Alex
+	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
+	has "note: name Alex is one word, too common to tell your old commits and tags by"
 }
 
 # Published counts a private remote too; a public one may still lack it.
