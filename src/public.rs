@@ -45,8 +45,16 @@ pub fn is_local(url: &str) -> bool {
 // Git gives the URL with its credentials, which can sit in the user field
 // too: a URL is shown without either. Git takes some URLs gix can't read
 // (a bad percent escape), so those lose everything up to the last @ before
-// the path by hand.
+// the path by hand. So does an scp URL, which gix doesn't read with a
+// bracketed IPv6 host: its user ends at the last @ before the host's colon.
 pub fn without_credentials(url: &str) -> String {
+    if !url.contains("://") {
+        let head = &url[..url.find('/').unwrap_or(url.len())];
+        return match head.rfind('@') {
+            Some(i) if head[i..].contains(':') => url[i + 1..].to_string(),
+            _ => url.to_string(),
+        };
+    }
     match gix::url::parse(url) {
         Ok(mut parsed) => {
             parsed.set_user(None);
@@ -285,6 +293,11 @@ mod tests {
             without_credentials("https://me:secret@example.invalid/r%zz.git"),
             "https://example.invalid/r%zz.git"
         );
+    }
+
+    #[test]
+    fn hides_the_user_of_an_scp_url_with_an_ipv6_host() {
+        assert_eq!(without_credentials("me@[::1]:/x/r.git"), "[::1]:/x/r.git");
     }
 
     fn resolve(h: &str) -> Option<String> {

@@ -501,6 +501,14 @@ push_unchecked() {
 	has "note: not asking private ssh://localhost/~/origin.git what it holds"
 }
 
+@test "the private-push note drops the user of an scp URL with an IPv6 host" {
+	repo
+	commit a.txt hello
+	sha=$(git rev-parse HEAD)
+	run env ANGERONA_TEST_VISIBILITY=private "$AG" check-push origin "jdoe@[::1]:$HOME/origin.git" <<<"refs/heads/main $sha refs/heads/main 0000000000000000000000000000000000000000"
+	lacks "jdoe@"
+}
+
 @test "my email to a private remote passes" {
 	repo
 	printf 'hello\n' >a.txt
