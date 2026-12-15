@@ -379,6 +379,17 @@ push_unchecked() {
 	has me@old-personal.example
 }
 
+# A name only this repo sets is yours too.
+@test "your old-email tag under the repo's own name is checked" {
+	repo
+	git config user.name 'JD Alias'
+	commit a.txt hello
+	git push -q origin main
+	GIT_COMMITTER_EMAIL=jd@old-personal.example git tag -a v1 -m v1
+	run git push origin v1
+	[ "$status" -eq 1 ]
+}
+
 # A tag on a tag is judged by the commit at the end of the chain.
 @test "a stranger's tag on a tag of a pushed commit passes" {
 	repo

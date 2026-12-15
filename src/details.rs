@@ -373,7 +373,17 @@ pub fn email_facts(d: &Details) -> EmailFacts {
         .unwrap_or(Outside::GitFailed);
     EmailFacts {
         own: d.emails.iter().map(|(e, _)| e.clone()).collect(),
-        names: d.names.clone(),
+        // The name git uses here too: one only this repo sets is yours.
+        names: d
+            .names
+            .iter()
+            .cloned()
+            .chain(
+                command_line("git", &["config", "--get", "user.name"])
+                    .map(|n| n.trim().to_lowercase())
+                    .filter(|n| !n.is_empty() && !d.names.contains(n)),
+            )
+            .collect(),
         repo_email: command_line("git", &["config", "--get", "user.email"])
             .map(|e| e.to_lowercase()),
         outside,
