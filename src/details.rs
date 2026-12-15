@@ -131,7 +131,7 @@ fn git_bool(value: &str) -> bool {
 // A boolean as git reads one: true, yes, on, or a non-zero number in git's
 // form (0x hex, a leading 0 for octal, a k, m or g suffix); empty, false, no,
 // off or a zero is false. None for anything else, which git refuses.
-fn git_boolean(value: &str) -> Option<bool> {
+pub fn git_boolean(value: &str) -> Option<bool> {
     let value = value.trim().to_ascii_lowercase();
     match value.as_str() {
         "true" | "yes" | "on" => return Some(true),
@@ -271,54 +271,65 @@ fn expand_tilde(p: &str) -> PathBuf {
 // the file it is in, whatever the includeIf condition: a user.email set under
 // any of them may be one you commit with.
 pub fn config_values(files: &[PathBuf], key: &str) -> Vec<(String, String)> {
-    values_and_conditions(files, key)
+    let mut seen = HashSet::new();
+    reached_files(files)
         .into_iter()
-        .map(|(value, file, _)| (value, file))
-        .collect()
-}
-
-// The values of the key that only an includeIf brings in, so that only some
-// repos read them.
-pub fn conditional_values(files: &[PathBuf], key: &str) -> Vec<(String, String)> {
-    values_and_conditions(files, key)
-        .into_iter()
-        .filter(|(_, _, conditional)| *conditional)
-        .map(|(value, file, _)| (value, file))
-        .collect()
-}
-
-// Each value with its file, and whether an includeIf on the way to that file
-// makes it apply to some repos only. The visited set ends include loops.
-fn values_and_conditions(files: &[PathBuf], key: &str) -> Vec<(String, String, bool)> {
-    let mut found = Vec::new();
-    let mut visited = HashSet::new();
-    let mut todo: Vec<(PathBuf, bool)> = files.iter().rev().map(|f| (f.clone(), false)).collect();
-    while let Some((path, conditional)) = todo.pop() {
-        let real = fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
-        if !visited.insert(real) {
-            continue;
-        }
-        let Ok(config) =
+        .filter(|(path, _)| seen.insert(path.clone()))
+        .filter_map(|(path, _)| {
             gix::config::File::from_path_no_includes(path.clone(), gix::config::Source::User)
-        else {
-            continue;
-        };
-        for value in config.strings(key).unwrap_or_default() {
-            found.push((value.to_string(), path.display().to_string(), conditional));
-        }
-        let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
-        let mut includes = Vec::new();
-        for (name, under_if) in [("include", false), ("includeIf", true)] {
-            for section in config.sections_by_name(name).into_iter().flatten() {
-                for value in section.values("path") {
-                    let included = dir.join(expand_tilde(&value.to_string()));
-                    includes.push((included, conditional || under_if));
-                }
-            }
-        }
-        todo.extend(includes.into_iter().rev());
+                .ok()
+                .map(|config| (config, path))
+        })
+        .flat_map(|(config, path)| {
+            let file = path.display().to_string();
+            config
+                .strings(key)
+                .unwrap_or_default()
+                .into_iter()
+                .map(move |value| (value.to_string(), file.clone()))
+        })
+        .collect()
+}
+
+// Each file git may read from these and from what they include, with whether
+// an includeIf on the way makes it apply to some repos only. A file included
+// twice comes twice, as git reads it twice. The include chain ends loops, and
+// git stops at the same depth.
+pub fn reached_files(files: &[PathBuf]) -> Vec<(PathBuf, bool)> {
+    let mut found = Vec::new();
+    for file in files {
+        reach(file, false, &mut Vec::new(), &mut found);
     }
     found
+}
+
+fn reach(
+    path: &Path,
+    conditional: bool,
+    chain: &mut Vec<PathBuf>,
+    found: &mut Vec<(PathBuf, bool)>,
+) {
+    let real = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    if chain.contains(&real) || chain.len() > 10 {
+        return;
+    }
+    let Ok(config) =
+        gix::config::File::from_path_no_includes(path.to_path_buf(), gix::config::Source::User)
+    else {
+        return;
+    };
+    found.push((path.to_path_buf(), conditional));
+    let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
+    chain.push(real);
+    for (name, under_if) in [("include", false), ("includeIf", true)] {
+        for section in config.sections_by_name(name).into_iter().flatten() {
+            for value in section.values("path") {
+                let included = dir.join(expand_tilde(&value.to_string()));
+                reach(&included, conditional || under_if, chain, found);
+            }
+        }
+    }
+    chain.pop();
 }
 
 // Your emails and raw login from d, and the user.email git uses in the repo it

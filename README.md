@@ -62,13 +62,15 @@ angerona doctor
 config counts too), an identity per host with `includeIf`, the hook, that
 angerona can be found on your PATH, a signing key that is an email, a machine
 name missing or too short or generic to match, and your git version.
-It reads your global git config with every file it includes, from outside any
-repo, so a hook or email kept in an included dotfiles file counts, and one an
-`includeIf` sets only for some folders or branches doesn't. For the hook it
+It reads your system, XDG and global git config with every file they
+include, from outside any repo, so a hook or email kept in an included
+dotfiles file counts, and one an `includeIf` sets only for some folders or
+branches doesn't. For the hook it
 also reads every file, `includeIf` ones and the system config included: it
 names a file that switches the hook off, and the file of the hook command git
 uses when it isn't setup's line. A different hook command in an `includeIf`
-file is a note: only the repos that file applies to show which line wins.
+file, or one that clears the hook's events there, is a note: only the repos
+that file applies to show which line wins.
 It exits 1 when it finds a problem; notes alone don't fail.
 It lists the emails it keeps out of pushes and where it found each. In a repo
 with its own email, it marks that email, or adds it when only the repo sets it:

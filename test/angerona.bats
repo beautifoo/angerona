@@ -1692,7 +1692,7 @@ good_setup() {
 	printf '[include]\n\tpath = %s\n' "$BATS_TEST_TMPDIR/later.gitconfig" >>"$BATS_TEST_TMPDIR/gitconfig"
 	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
 	[ "$status" -eq 1 ]
-	has "problem: hook.angerona.command in $BATS_TEST_TMPDIR/later.gitconfig is not the line angerona setup writes"
+	has "problem: hook.angerona.command in $BATS_TEST_TMPDIR/later.gitconfig is not the line angerona setup writes, so a push may go unchecked; fix: remove it there, then angerona setup"
 }
 
 # hook.<name>.event takes several values; pre-push stays among them.
@@ -1702,6 +1702,60 @@ good_setup() {
 	git config --global --add hook.angerona.event pre-commit
 	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
 	[ "$status" -eq 0 ]
+	lacks "missing"
+}
+
+# In the repos an includeIf applies to, git reads the file a second time,
+# after setup's line.
+@test "doctor notes a file included both plainly and through an includeIf" {
+	only_git
+	git config --file "$BATS_TEST_TMPDIR/x.inc" hook.angerona.command true
+	git config --global include.path "$BATS_TEST_TMPDIR/x.inc"
+	good_setup
+	printf '[includeIf "gitdir:%s/w/"]\n\tpath = %s\n' "$BATS_TEST_TMPDIR" "$BATS_TEST_TMPDIR/x.inc" >>"$BATS_TEST_TMPDIR/gitconfig"
+	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
+	has "note: hook.angerona.command in $BATS_TEST_TMPDIR/x.inc, which an includeIf applies to some repos only"
+}
+
+# An empty event clears the events read before it.
+@test "doctor notes an includeIf file that clears the hook's events" {
+	only_git
+	good_setup
+	printf '[hook "angerona"]\n\tevent =\n' >"$BATS_TEST_TMPDIR/e.inc"
+	git config --global "includeIf.gitdir:$BATS_TEST_TMPDIR/w/.path" "$BATS_TEST_TMPDIR/e.inc"
+	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
+	has "note: hook.angerona.event in $BATS_TEST_TMPDIR/e.inc, which an includeIf applies to some repos only, clears pre-push: git skips the hook in those repos unless a later line adds it back"
+}
+
+# git skips a value it can't read as a boolean and keeps the one before.
+@test "doctor flags a false enabled value before one git can't read" {
+	only_git
+	good_setup
+	printf '[hook "angerona"]\n\tenabled = false\n\tenabled = maybe\n' >"$BATS_TEST_TMPDIR/x.inc"
+	git config --global --add include.path "$BATS_TEST_TMPDIR/x.inc"
+	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
+	has "problem: hook.angerona.enabled is false in $BATS_TEST_TMPDIR/x.inc"
+}
+
+# git lowercases the subsection of a [hook.Angerona] header.
+@test "doctor reads a legacy hook section header" {
+	only_git
+	good_setup
+	printf '[hook.Angerona]\n\tenabled = false\n' >"$BATS_TEST_TMPDIR/x.inc"
+	git config --global --add include.path "$BATS_TEST_TMPDIR/x.inc"
+	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
+	has "problem: hook.angerona.enabled is false in $BATS_TEST_TMPDIR/x.inc"
+}
+
+# A push reads the XDG file and ~/.gitconfig both.
+@test "doctor finds the hook in the XDG config next to ~/.gitconfig" {
+	only_git
+	good_setup
+	mkdir -p "$XDG_CONFIG_HOME/git" "$HOME"
+	mv "$BATS_TEST_TMPDIR/gitconfig" "$XDG_CONFIG_HOME/git/config"
+	git config --file "$HOME/.gitconfig" core.editor vi
+	unset GIT_CONFIG_GLOBAL
+	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
 	lacks "missing"
 }
 

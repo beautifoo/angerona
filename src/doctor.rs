@@ -15,12 +15,13 @@ fn executable(path: &Path) -> bool {
     fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
 }
 
-// git config on the global files and what they include, read as a push from
-// any repo reads them: from / with no GIT_DIR, so a plain include counts and
-// no includeIf on a gitdir or branch matches.
-fn git_global_config(args: &[&str]) -> Option<Output> {
+// git config on the system, XDG and global files and what they include, read
+// as a push from any repo reads them: from / with no GIT_DIR, so a plain
+// include counts and no includeIf on a gitdir or branch matches. Not
+// --global: with ~/.gitconfig there, git reads only that file for it.
+fn git_outside_config(args: &[&str]) -> Option<Output> {
     Command::new("git")
-        .args(["config", "--global", "--includes"])
+        .args(["config", "--includes"])
         .args(args)
         .current_dir("/")
         .env_remove("GIT_DIR")
@@ -29,17 +30,39 @@ fn git_global_config(args: &[&str]) -> Option<Output> {
         .ok()
 }
 
-// The value of one global git config key; None when unset or git can't run.
-fn git_global(key: &str) -> Option<String> {
-    let out = git_global_config(&["--get", key])?;
+// One file's keys and values as git reads them, its includes left out: git
+// names the key as it matches (a [hook.Angerona] header too), and a bare key
+// has no value.
+fn git_file_entries(file: &Path) -> Vec<(String, Option<String>)> {
+    let Ok(out) = Command::new("git")
+        .args(["config", "--no-includes", "--list", "-z", "--file"])
+        .arg(file)
+        .output()
+    else {
+        return Vec::new();
+    };
+    String::from_utf8_lossy(&out.stdout)
+        .split('\0')
+        .filter(|entry| !entry.is_empty())
+        .map(|entry| match entry.split_once('\n') {
+            Some((key, value)) => (key.to_string(), Some(value.to_string())),
+            None => (entry.to_string(), None),
+        })
+        .collect()
+}
+
+// The value of one git config key outside any repo; None when unset or git
+// can't run.
+fn git_outside(key: &str) -> Option<String> {
+    let out = git_outside_config(&["--get", key])?;
     let value = String::from_utf8_lossy(&out.stdout).trim().to_string();
     (out.status.success() && !value.is_empty()).then_some(value)
 }
 
-// A global boolean as git reads it, with yes, on or 1 for true; false when
-// unset.
-fn git_global_true(key: &str) -> bool {
-    git_global_config(&["--type=bool", "--get", key])
+// A boolean as git reads it outside any repo, with yes, on or 1 for true;
+// false when unset.
+fn git_outside_true(key: &str) -> bool {
+    git_outside_config(&["--type=bool", "--get", key])
         .is_some_and(|o| String::from_utf8_lossy(&o.stdout).trim() == "true")
 }
 
@@ -70,7 +93,7 @@ pub fn run() -> i32 {
 // repo, wherever it is set (the system config too), as the push verdict reads
 // it; and an includeIf that gives each host its own.
 fn check_identity(outside: &Outside, problems: &mut String, notes: &mut String) {
-    if !git_global_true("user.useConfigOnly") {
+    if !git_outside_true("user.useConfigOnly") {
         *problems += "user.useConfigOnly is not true, so git guesses an email from your host name; fix: git config set --global user.useConfigOnly true\n";
     }
 
@@ -82,7 +105,7 @@ fn check_identity(outside: &Outside, problems: &mut String, notes: &mut String) 
         }
         // GitFailed can be an address that is not UTF-8: read it as text.
         Outside::GitFailed => {
-            if let Some(email) = git_global("user.email").filter(|e| !details::is_noreply(e)) {
+            if let Some(email) = git_outside("user.email").filter(|e| !details::is_noreply(e)) {
                 *problems += &format!(
                     "the user.email {email} is a real address, and git commits with it in any repo that sets none; fix: set it to your noreply form <id>+<user>@users.noreply.github.com (one per host, see includeIf)\n"
                 );
@@ -94,7 +117,7 @@ fn check_identity(outside: &Outside, problems: &mut String, notes: &mut String) 
         }
     }
 
-    let includes = git_global_config(&["--get-regexp", "^includeif\\."])
+    let includes = git_outside_config(&["--get-regexp", "^includeif\\."])
         .is_some_and(|o| o.status.success() && !o.stdout.is_empty());
     if !includes {
         *notes += "no includeIf in your global git config; give each host its own email with includeIf \"hasconfig:remote.*.url:git@<host>:*/**\" and a path to a file that sets user.email\n";
@@ -110,11 +133,11 @@ fn check_hook(
 ) -> Option<String> {
     // git itself says which command it runs, and from which file, for every
     // repo outside an includeIf's folders: from / no includeIf applies.
-    let used = git_global_config(&["--show-origin", "-z", "--get", "hook.angerona.command"])
+    let used = git_outside_config(&["--show-origin", "-z", "--get", "hook.angerona.command"])
         .filter(|o| o.status.success())
         .map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
     // The event takes several values, and an empty one clears those before it.
-    let events = git_global_config(&["--get-all", "hook.angerona.event"])
+    let events = git_outside_config(&["--get-all", "hook.angerona.event"])
         .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
         .unwrap_or_default();
     let on_push = events
@@ -127,7 +150,7 @@ fn check_hook(
             if value.trim_end_matches('\0') != setup::hook_command() {
                 let file = origin.strip_prefix("file:").unwrap_or(origin);
                 *problems += &format!(
-                    "hook.angerona.command in {} is not the line angerona setup writes, so pushes go unchecked; fix: remove it there, then angerona setup\n",
+                    "hook.angerona.command in {} is not the line angerona setup writes, so a push may go unchecked; fix: remove it there, then angerona setup\n",
                     details::tilde(file)
                 );
             }
@@ -136,45 +159,58 @@ fn check_hook(
             *problems += "the pre-push hook is missing (hook.angerona.command, hook.angerona.event); fix: angerona setup\n"
         }
     }
-    // Which line wins inside an includeIf's folders, only those repos tell.
-    for (value, file) in details::conditional_values(&machine.config_files, "hook.angerona.command")
-    {
-        if value != setup::hook_command() {
-            *notes += &format!(
-                "hook.angerona.command in {}, which an includeIf applies to some repos only, is not the line angerona setup writes: pushes from those repos may go unchecked unless a later line overrides it\n",
-                details::tilde(&file)
-            );
+    // Every file git may read, includeIf ones too, each once: conditional
+    // when any way to it goes through an includeIf.
+    let mut files: Vec<(PathBuf, bool)> = Vec::new();
+    for (path, conditional) in details::reached_files(&machine.config_files) {
+        match files.iter_mut().find(|(p, _)| *p == path) {
+            Some((_, c)) => *c |= conditional,
+            None => files.push((path, conditional)),
         }
     }
-
-    // git skips the hook when either key is false, in any file it reads.
-    // git itself reads each file's values as booleans, so a bare key is true
-    // and an empty one or any zero false.
-    // shortcut: each value is judged alone, so a later `= true` that turns
-    // the hook back on is still flagged; read git's last value if that misleads.
-    for key in ["hook.angerona.enabled", "hook.pre-push.enabled"] {
-        let values = details::config_values(&machine.config_files, key);
-        let mut files: Vec<&String> = values.iter().map(|(_, file)| file).collect();
-        files.dedup();
-        for file in files {
-            let Some(out) = Command::new("git")
-                .args(["config", "--file", file, "--type=bool", "--get-all", key])
-                .output()
-                .ok()
-                .filter(|o| o.status.success())
-            else {
-                continue;
-            };
-            let raw = values.iter().filter(|(_, f)| f == file).map(|(v, _)| v);
-            for (read, value) in String::from_utf8_lossy(&out.stdout).lines().zip(raw) {
-                if read == "false" {
-                    let shown = if value.is_empty() { "empty" } else { value };
+    for (file, conditional) in &files {
+        let entries = git_file_entries(file);
+        let values = |key: &'static str| {
+            entries
+                .iter()
+                .filter(move |(k, _)| k == key)
+                .map(|(_, v)| v.as_deref())
+        };
+        let shown = details::tilde(&file.display().to_string());
+        // git skips the hook when either key is false, in any file it reads.
+        // A bare key is true, and git skips a value it can't read as a
+        // boolean. shortcut: each value is judged alone, so a later `= true`
+        // that turns the hook back on is still flagged; read git's last value
+        // if that misleads.
+        for key in ["hook.angerona.enabled", "hook.pre-push.enabled"] {
+            for value in values(key).flatten() {
+                if details::git_boolean(value) == Some(false) {
+                    let value = if value.is_empty() { "empty" } else { value };
                     *problems += &format!(
-                        "{key} is {shown} in {}, so git never runs the hook; fix: remove that line\n",
-                        details::tilde(file)
+                        "{key} is {value} in {shown}, so git never runs the hook; fix: remove that line\n"
                     );
                 }
             }
+        }
+        // Which line wins inside an includeIf's folders, only those repos
+        // tell.
+        if !conditional {
+            continue;
+        }
+        if values("hook.angerona.command").any(|v| v != Some(setup::hook_command().as_str())) {
+            *notes += &format!(
+                "hook.angerona.command in {shown}, which an includeIf applies to some repos only, is not the line angerona setup writes: pushes from those repos may go unchecked unless a later line overrides it\n"
+            );
+        }
+        let events: Vec<&str> = values("hook.angerona.event").flatten().collect();
+        if events
+            .iter()
+            .rposition(|e| e.is_empty())
+            .is_some_and(|i| !events[i..].contains(&"pre-push"))
+        {
+            *notes += &format!(
+                "hook.angerona.event in {shown}, which an includeIf applies to some repos only, clears pre-push: git skips the hook in those repos unless a later line adds it back\n"
+            );
         }
     }
 
