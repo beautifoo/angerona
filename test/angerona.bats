@@ -1603,16 +1603,16 @@ good_setup() {
 	lacks "  true ("
 }
 
-# An includeIf for some repos replaces setup's line there; doctor reads from
-# /, where no gitdir includeIf matches, so it reads every file.
-@test "doctor names a file whose hook command is not setup's" {
+# An includeIf for some repos may replace setup's line there: whether a
+# later line overrides it, only those repos tell, so it is a note.
+@test "doctor notes a different hook command in an includeIf file" {
 	only_git
 	good_setup
 	git config --file "$BATS_TEST_TMPDIR/old.gitconfig" hook.angerona.command 'angerona check-push'
 	git config --global "includeIf.gitdir:$BATS_TEST_TMPDIR/elsewhere/.path" "$BATS_TEST_TMPDIR/old.gitconfig"
 	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
-	[ "$status" -eq 1 ]
-	has "hook.angerona.command in $BATS_TEST_TMPDIR/old.gitconfig is not the line angerona setup writes, so a push it applies to may go unchecked; fix: remove it there, then angerona setup"
+	[ "$status" -eq 0 ]
+	has "note: hook.angerona.command in $BATS_TEST_TMPDIR/old.gitconfig, which an includeIf applies to some repos only, is not the line angerona setup writes: pushes from those repos may go unchecked unless a later line overrides it"
 	lacks "missing"
 }
 
@@ -1625,7 +1625,41 @@ good_setup() {
 	good_setup
 	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
 	[ "$status" -eq 0 ]
-	lacks "old.gitconfig"
+}
+
+# Outside the includeIf's folder, git uses the older line.
+@test "doctor flags the command git uses when setup's line is only in an includeIf" {
+	only_git
+	good_setup
+	git config --global hook.angerona.command 'angerona check-push'
+	git config --file "$BATS_TEST_TMPDIR/work.inc" hook.angerona.command "$HOOK"
+	git config --global "includeIf.gitdir:$BATS_TEST_TMPDIR/work/.path" "$BATS_TEST_TMPDIR/work.inc"
+	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
+	[ "$status" -eq 1 ]
+	has "problem: hook.angerona.command in $BATS_TEST_TMPDIR/gitconfig is not the line angerona setup writes"
+}
+
+# git reads a file included twice twice, and its second read comes last.
+@test "doctor reads a file included twice as git does" {
+	only_git
+	git config --file "$BATS_TEST_TMPDIR/later.gitconfig" hook.angerona.command true
+	git config --global include.path "$BATS_TEST_TMPDIR/later.gitconfig"
+	good_setup
+	# A new section: git config --add would add to the first [include].
+	printf '[include]\n\tpath = %s\n' "$BATS_TEST_TMPDIR/later.gitconfig" >>"$BATS_TEST_TMPDIR/gitconfig"
+	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
+	[ "$status" -eq 1 ]
+	has "problem: hook.angerona.command in $BATS_TEST_TMPDIR/later.gitconfig is not the line angerona setup writes"
+}
+
+# hook.<name>.event takes several values; pre-push stays among them.
+@test "doctor keeps pre-push among several hook events" {
+	only_git
+	good_setup
+	git config --global --add hook.angerona.event pre-commit
+	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
+	[ "$status" -eq 0 ]
+	lacks "missing"
 }
 
 @test "doctor names an empty hook command once, not as missing" {

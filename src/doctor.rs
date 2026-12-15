@@ -108,27 +108,41 @@ fn check_hook(
     problems: &mut String,
     notes: &mut String,
 ) -> Option<String> {
-    // Missing only when git has no command at all: an empty one is set, and
-    // the file that sets it is named below.
-    let command_set =
-        git_global_config(&["--get", "hook.angerona.command"]).is_some_and(|o| o.status.success());
-    if !command_set || git_global("hook.angerona.event").as_deref() != Some("pre-push") {
-        *problems += "the pre-push hook is missing (hook.angerona.command, hook.angerona.event); fix: angerona setup\n";
+    // git itself says which command it runs, and from which file, for every
+    // repo outside an includeIf's folders: from / no includeIf applies.
+    let used = git_global_config(&["--show-origin", "-z", "--get", "hook.angerona.command"])
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
+    // The event takes several values, and an empty one clears those before it.
+    let events = git_global_config(&["--get-all", "hook.angerona.event"])
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default();
+    let on_push = events
+        .lines()
+        .rev()
+        .take_while(|event| !event.is_empty())
+        .any(|event| event == "pre-push");
+    match used.as_deref().and_then(|out| out.split_once('\0')) {
+        Some((origin, value)) if on_push => {
+            if value.trim_end_matches('\0') != setup::hook_command() {
+                let file = origin.strip_prefix("file:").unwrap_or(origin);
+                *problems += &format!(
+                    "hook.angerona.command in {} is not the line angerona setup writes, so pushes go unchecked; fix: remove it there, then angerona setup\n",
+                    details::tilde(file)
+                );
+            }
+        }
+        _ => {
+            *problems += "the pre-push hook is missing (hook.angerona.command, hook.angerona.event); fix: angerona setup\n"
+        }
     }
-    // Every file's command, includeIf ones too, in git's order: git uses the
-    // last one it reads, so one read after setup's line replaces it for the
-    // pushes that file applies to, and setup can't fix a file it doesn't
-    // write. One read before setup's line is never used.
-    let commands = details::config_values(&machine.config_files, "hook.angerona.command");
-    let after_setup = commands
-        .iter()
-        .rposition(|(value, _)| *value == setup::hook_command())
-        .map_or(0, |i| i + 1);
-    for (value, file) in commands.iter().skip(after_setup) {
-        if *value != setup::hook_command() {
-            *problems += &format!(
-                "hook.angerona.command in {} is not the line angerona setup writes, so a push it applies to may go unchecked; fix: remove it there, then angerona setup\n",
-                details::tilde(file)
+    // Which line wins inside an includeIf's folders, only those repos tell.
+    for (value, file) in details::conditional_values(&machine.config_files, "hook.angerona.command")
+    {
+        if value != setup::hook_command() {
+            *notes += &format!(
+                "hook.angerona.command in {}, which an includeIf applies to some repos only, is not the line angerona setup writes: pushes from those repos may go unchecked unless a later line overrides it\n",
+                details::tilde(&file)
             );
         }
     }

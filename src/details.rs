@@ -265,64 +265,56 @@ fn expand_tilde(p: &str) -> PathBuf {
 
 // Every value of the key in the files and in everything they include, with
 // the file it is in, whatever the includeIf condition: a user.email set under
-// any of them may be one you commit with. In git's order: the files in turn,
-// each one's sections as they come, an include read where it stands, so the
-// last value is the one git uses when every include applies. The visited set
-// ends include loops.
+// any of them may be one you commit with.
 pub fn config_values(files: &[PathBuf], key: &str) -> Vec<(String, String)> {
-    let Some((section, rest)) = key.split_once('.') else {
-        return Vec::new();
-    };
-    let (subsection, name) = match rest.rsplit_once('.') {
-        Some((sub, name)) => (Some(sub), name),
-        None => (None, rest),
-    };
-    let mut found = Vec::new();
-    let mut visited = HashSet::new();
-    for file in files {
-        read_values(file, (section, subsection, name), &mut visited, &mut found);
-    }
-    found
+    values_and_conditions(files, key)
+        .into_iter()
+        .map(|(value, file, _)| (value, file))
+        .collect()
 }
 
-fn read_values(
-    path: &Path,
-    key: (&str, Option<&str>, &str),
-    visited: &mut HashSet<PathBuf>,
-    found: &mut Vec<(String, String)>,
-) {
-    let (section, subsection, name) = key;
-    let real = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    if !visited.insert(real) {
-        return;
-    }
-    let Ok(config) =
-        gix::config::File::from_path_no_includes(path.to_path_buf(), gix::config::Source::User)
-    else {
-        return;
-    };
-    let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
-    for (s, _) in config.sections_and_ids() {
-        let header = s.header();
-        if header.name().eq_ignore_ascii_case(b"include")
-            || header.name().eq_ignore_ascii_case(b"includeIf")
-        {
-            for value in s.values("path") {
-                let included = dir.join(expand_tilde(&value.to_string()));
-                read_values(&included, key, visited, found);
-            }
-        } else if header.name().eq_ignore_ascii_case(section.as_bytes())
-            && header
-                .subsection_name()
-                .map(|sub| sub.to_string())
-                .as_deref()
-                == subsection
-        {
-            for value in s.values(name) {
-                found.push((value.to_string(), path.display().to_string()));
+// The values of the key that only an includeIf brings in, so that only some
+// repos read them.
+pub fn conditional_values(files: &[PathBuf], key: &str) -> Vec<(String, String)> {
+    values_and_conditions(files, key)
+        .into_iter()
+        .filter(|(_, _, conditional)| *conditional)
+        .map(|(value, file, _)| (value, file))
+        .collect()
+}
+
+// Each value with its file, and whether an includeIf on the way to that file
+// makes it apply to some repos only. The visited set ends include loops.
+fn values_and_conditions(files: &[PathBuf], key: &str) -> Vec<(String, String, bool)> {
+    let mut found = Vec::new();
+    let mut visited = HashSet::new();
+    let mut todo: Vec<(PathBuf, bool)> = files.iter().rev().map(|f| (f.clone(), false)).collect();
+    while let Some((path, conditional)) = todo.pop() {
+        let real = fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+        if !visited.insert(real) {
+            continue;
+        }
+        let Ok(config) =
+            gix::config::File::from_path_no_includes(path.clone(), gix::config::Source::User)
+        else {
+            continue;
+        };
+        for value in config.strings(key).unwrap_or_default() {
+            found.push((value.to_string(), path.display().to_string(), conditional));
+        }
+        let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
+        let mut includes = Vec::new();
+        for (name, under_if) in [("include", false), ("includeIf", true)] {
+            for section in config.sections_by_name(name).into_iter().flatten() {
+                for value in section.values("path") {
+                    let included = dir.join(expand_tilde(&value.to_string()));
+                    includes.push((included, conditional || under_if));
+                }
             }
         }
+        todo.extend(includes.into_iter().rev());
     }
+    found
 }
 
 // Your emails and raw login from d, and the user.email git uses in the repo it
