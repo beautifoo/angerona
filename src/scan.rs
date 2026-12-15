@@ -135,7 +135,7 @@ fn findings(
                 }
             }
             Kind::Tag => {
-                let mut found = tag_findings(repo, id, m)?;
+                let mut found = tag_findings(repo, id, true, m)?;
                 // Whatever a tag holds is fixed by re-creating the tag.
                 found.iter_mut().for_each(|f| f.hint = SCAN_TAG);
                 dated.push((made_at(o.kind, &o.data, hash), found));

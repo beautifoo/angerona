@@ -98,7 +98,7 @@ All of it is found on the machine, with nothing to list by hand.
   `GIT_AUTHOR_EMAIL` and `GIT_COMMITTER_EMAIL`. A noreply address (GitHub's
   `<id>+<user>@users.noreply.github.com` and the like) is safe to publish and
   never counts. An email set in no git config on this machine is caught only as
-  the committer of an unpublished commit or the tagger of a pushed tag.
+  the committer of an unpublished commit or the tagger of a tag on one.
   The repo's own email, the email git uses in this repo, when it differs from
   the one git uses outside any repo, is never reported in that repo: it is
   the identity the repo is meant to carry. A repo that sets none gets the one
@@ -129,8 +129,8 @@ as `Co-authored-by`, commit and tag messages, and the remote branch name.
   too: they only make sense on your machine.
 - For a public repo, your emails are flagged anywhere in that.
 - For a public repo, another person's email is flagged only as the committer
-  of an unpublished commit, or the tagger of a tag. A fork sync or a patch you
-  apply stays quiet.
+  of an unpublished commit, or the tagger of a tag on one. A fork sync, with
+  upstream's tags, or a patch you apply stays quiet.
 
 It lists each finding with where it is, then each fix once. Then, with a
 terminal, it asks:

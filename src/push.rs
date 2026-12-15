@@ -273,12 +273,25 @@ pub fn made_at(kind: Kind, data: &[u8], hash: gix::hash::Kind) -> i64 {
 }
 
 // What a push sends. `bool` says a commit is unpublished: no remote-tracking
-// ref of any remote reaches it. `blobs` are the blobs and trees a pushed ref
-// names itself; a tag's own target is read with the tag.
+// ref of any remote reaches it; for a tag, the object a chain of tags ends at,
+// so a tree or blob counts as unpublished. `blobs` are the blobs and trees a
+// pushed ref names itself; a tag's own target is read with the tag.
 pub struct Outgoing {
     pub commits: Vec<(ObjectId, bool)>,
-    pub tags: Vec<ObjectId>,
+    pub tags: Vec<(ObjectId, bool)>,
     pub blobs: Vec<ObjectId>,
+}
+
+// The first object that is not a tag, down a chain of tags. A bad tag is an
+// error, where gix's peel_tags_to_end panics.
+fn peeled(repo: &gix::Repository, mut id: ObjectId) -> Result<ObjectId, Box<dyn Error>> {
+    loop {
+        let o = read(repo, id)?;
+        if !matches!(o.kind, Kind::Tag) {
+            return Ok(id);
+        }
+        id = TagRefIter::from_bytes(&o.data, repo.object_hash()).target_id()?;
+    }
 }
 
 // The commits reachable from the pushed shas and not from what the remote
@@ -317,8 +330,10 @@ pub fn outgoing(
         let o = read(repo, id)?;
         match o.kind {
             Kind::Tag => {
-                out.tags.push(id);
-                stack.push((TagRefIter::from_bytes(&o.data, hash).target_id()?, false));
+                let target = TagRefIter::from_bytes(&o.data, hash).target_id()?;
+                out.tags
+                    .push((id, !published.contains(&peeled(repo, target)?)));
+                stack.push((target, false));
             }
             Kind::Commit => {
                 let unpublished = !published.contains(&id);

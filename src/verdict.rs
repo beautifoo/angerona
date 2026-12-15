@@ -94,9 +94,9 @@ impl Verdict {
     // Whether a finding is reported. The repo's own email never is, by any
     // rule. A named address counts only as another person's, not yours (the
     // matcher looks for those) nor noreply nor empty, which names nobody, and
-    // only as the tagger or the committer of an unpublished commit, the fields
-    // that say who ran git: so fork syncs and patches you apply stay quiet. A
-    // scan marks every commit unpublished. A push reports emails only to a
+    // only in an unpublished commit or a tag on one: there the committer and
+    // tagger fields say who ran git, so fork syncs, upstream tags and patches
+    // you apply stay quiet. A scan marks every commit and tag unpublished. A push reports emails only to a
     // public repo. Why a scan narrows it: on a team repo, thousands of other
     // people's emails bury the findings, so it reports one only when it looks
     // machine-guessed from your login, your own old machine, or with
@@ -106,15 +106,10 @@ impl Verdict {
         if self.repo_own.as_deref() == Some(&address.to_lowercase()) {
             return false;
         }
-        if f.named {
-            let counts = f
-                .ident
-                .as_ref()
-                .is_some_and(|(_, _, field)| field == "tagger")
-                || f.unpublished;
-            if !counts || address.is_empty() || is_noreply(address) || self.yours(address) {
-                return false;
-            }
+        if f.named
+            && (!f.unpublished || address.is_empty() || is_noreply(address) || self.yours(address))
+        {
+            return false;
         }
         match self.mode {
             Mode::Push { public } => public || f.kind != Kind::Email,
@@ -242,8 +237,7 @@ mod tests {
         assert_eq!(in_every_mode(&f), [true, false, false, true]);
     }
 
-    // In a scan, only a tag's committer trailer is published: it marks every
-    // commit unpublished.
+    // A push to a fork sends upstream's published commits and tags again.
     #[test]
     fn a_stranger_committer_of_published_is_never_kept() {
         let f = named("committer", "bob@corp.example", false);
@@ -251,8 +245,14 @@ mod tests {
     }
 
     #[test]
-    fn a_stranger_tagger_is_kept_either_way() {
+    fn a_stranger_tagger_of_published_is_never_kept() {
         let f = named("tagger", "bob@corp.example", false);
+        assert_eq!(in_every_mode(&f), [false; 4]);
+    }
+
+    #[test]
+    fn a_stranger_tagger_of_unpublished_is_kept_on_a_public_push() {
+        let f = named("tagger", "bob@corp.example", true);
         assert_eq!(in_every_mode(&f), [true, false, false, true]);
     }
 

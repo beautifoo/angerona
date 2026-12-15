@@ -23,10 +23,10 @@ pub const IN_REF: &str = "push under another name: git push <remote> HEAD:refs/h
 // One personal detail, where it is, and how to take it out. `at`, `what` and
 // `hint` are printed; `kind`, `address` and `ident` say the same as data: the
 // address the detail is, if it is one, and the commit or tag header field it
-// sits in, if it does. `unpublished` is the commit's; a scan sets it on every
-// commit, since it counts them all. `named` marks the address a committer or
-// tagger field names, read from the field, not found by the matcher: the
-// verdict decides whether it counts.
+// sits in, if it does. `unpublished` is the commit's, or for a tag the one it
+// ends at; a scan sets it on every commit and tag, since it counts them all.
+// `named` marks the address a committer or tagger field names, read from the
+// field, not found by the matcher: the verdict decides whether it counts.
 pub struct Finding {
     pub at: String,
     pub what: String,
@@ -181,16 +181,21 @@ pub fn commit_findings(
 }
 
 // Who a tag names and what its message says, and the whole of the blob or
-// tree it points at, if it does: that is sent as is.
+// tree it points at, if it does: that is sent as is. `unpublished` is the
+// commit's the tag ends at.
 pub fn tag_findings(
     repo: &gix::Repository,
     id: ObjectId,
+    unpublished: bool,
     m: &Matcher,
 ) -> Result<Vec<Finding>, Box<dyn Error>> {
     let raw = read(repo, id)?.data;
     let mut found = object_findings(&raw, id, m);
     let target = TagRefIter::from_bytes(&raw, repo.object_hash()).target_id()?;
     found.extend(blob_findings(repo, target, m)?);
+    for f in &mut found {
+        f.unpublished = unpublished;
+    }
     Ok(found)
 }
 
@@ -238,8 +243,8 @@ pub fn push_findings(
     for (id, unpublished) in &out.commits {
         found.extend(commit_findings(repo, *id, *unpublished, m)?);
     }
-    for id in &out.tags {
-        found.extend(tag_findings(repo, *id, m)?);
+    for (id, unpublished) in &out.tags {
+        found.extend(tag_findings(repo, *id, *unpublished, m)?);
     }
     for id in &out.blobs {
         found.extend(blob_findings(repo, *id, m)?);
