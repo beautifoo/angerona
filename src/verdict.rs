@@ -13,10 +13,11 @@ pub enum Outside {
 }
 
 // What decides which email a finding may name, read once by
-// details::email_facts: your emails and raw login as discover found them, and
-// what git says your email is here, all lowercased but the login.
+// details::email_facts: your emails, names and raw login as discover found
+// them, and what git says your email is here, all lowercased but the login.
 pub struct EmailFacts {
     pub own: Vec<String>,
+    pub names: Vec<String>,
     pub repo_email: Option<String>,
     pub outside: Outside,
     pub login: Option<String>,
@@ -96,18 +97,30 @@ impl Verdict {
     // matcher looks for those) nor noreply nor empty, which names nobody, and
     // only in an unpublished commit or a tag on one: there the committer and
     // tagger fields say who ran git, so fork syncs, upstream tags and patches
-    // you apply stay quiet. A scan marks every commit and tag unpublished. A push reports emails only to a
-    // public repo. Why a scan narrows it: on a team repo, thousands of other
-    // people's emails bury the findings, so it reports one only when it looks
-    // machine-guessed from your login, your own old machine, or with
-    // --all-emails.
+    // you apply stay quiet. A tagger under one of your names counts on a
+    // pushed commit too: an old tag of yours may carry an email no config
+    // holds any more. A scan marks every commit and tag unpublished. A push
+    // reports emails only to a public repo. Why a scan narrows it: on a team
+    // repo, thousands of other people's emails bury the findings, so it
+    // reports one only when it looks machine-guessed from your login, your
+    // own old machine, or with --all-emails.
     pub fn keeps(&self, f: &Finding) -> bool {
         let address = f.address.as_deref().unwrap_or_default();
         if self.repo_own.as_deref() == Some(&address.to_lowercase()) {
             return false;
         }
+        let your_tag = f
+            .ident
+            .as_ref()
+            .is_some_and(|(_, _, field)| field == "tagger")
+            && f.name
+                .as_ref()
+                .is_some_and(|n| self.facts.names.contains(&n.trim().to_lowercase()));
         if f.named
-            && (!f.unpublished || address.is_empty() || is_noreply(address) || self.yours(address))
+            && (!(f.unpublished || your_tag)
+                || address.is_empty()
+                || is_noreply(address)
+                || self.yours(address))
         {
             return false;
         }
@@ -137,6 +150,7 @@ mod tests {
     fn facts() -> EmailFacts {
         EmailFacts {
             own: vec!["me@home.example".to_string(), "me@work.example".to_string()],
+            names: vec!["jane doe".to_string()],
             repo_email: Some("me@work.example".to_string()),
             outside: Outside::Set("me@home.example".to_string()),
             login: Some("JDoe".to_string()),
@@ -151,6 +165,7 @@ mod tests {
             kind,
             address: (kind == Kind::Email || is_address(text)).then(|| text.to_string()),
             ident: None,
+            name: None,
             unpublished: true,
             named: false,
         }
@@ -173,6 +188,7 @@ mod tests {
     fn own_email(repo: Option<&str>, outside: Outside) -> Option<String> {
         repo_own_email(&EmailFacts {
             own: vec![],
+            names: vec![],
             repo_email: repo.map(str::to_string),
             outside,
             login: None,
@@ -254,6 +270,26 @@ mod tests {
     fn a_stranger_tagger_of_unpublished_is_kept_on_a_public_push() {
         let f = named("tagger", "bob@corp.example", true);
         assert_eq!(in_every_mode(&f), [true, false, false, true]);
+    }
+
+    // An old tag of yours under an email no config holds any more.
+    #[test]
+    fn an_unknown_tagger_email_under_your_name_is_kept_on_a_public_push() {
+        let f = Finding {
+            name: Some(" Jane DOE ".to_string()),
+            ..named("tagger", "me@old.example", false)
+        };
+        assert_eq!(in_every_mode(&f), [true, false, false, true]);
+    }
+
+    // A published commit is public already, whoever committed it.
+    #[test]
+    fn an_unknown_committer_email_under_your_name_on_published_is_never_kept() {
+        let f = Finding {
+            name: Some("Jane Doe".to_string()),
+            ..named("committer", "me@old.example", false)
+        };
+        assert_eq!(in_every_mode(&f), [false; 4]);
     }
 
     #[test]

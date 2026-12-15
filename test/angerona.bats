@@ -343,7 +343,7 @@ push_unchecked() {
 	repo
 	commit a.txt hello
 	git push -q origin main
-	GIT_COMMITTER_EMAIL=bob@corp.example git tag -a v1 -m v1
+	GIT_COMMITTER_NAME=Bob GIT_COMMITTER_EMAIL=bob@corp.example git tag -a v1 -m v1
 	run git push origin v1
 	[ "$status" -eq 0 ]
 }
@@ -357,13 +357,35 @@ push_unchecked() {
 	has bob@corp.example
 }
 
+# The usual unknown email of yours is the one git guesses: login@machine.
+@test "your tag on a pushed commit under a guessed email is checked" {
+	repo
+	commit a.txt hello
+	git push -q origin main
+	GIT_COMMITTER_EMAIL=jdoe@jdoes-laptop.local git tag -a v1 -m v1
+	run git push origin v1
+	[ "$status" -eq 1 ]
+}
+
+# An old release tag under a personal email no config holds any more: the
+# tagger's name is still yours.
+@test "your old-email tag on a pushed commit is checked" {
+	repo
+	commit a.txt hello
+	git push -q origin main
+	GIT_COMMITTER_EMAIL=me@old-personal.example git tag -a v1 -m v1
+	run git push origin v1
+	[ "$status" -eq 1 ]
+	has me@old-personal.example
+}
+
 # A tag on a tag is judged by the commit at the end of the chain.
 @test "a stranger's tag on a tag of a pushed commit passes" {
 	repo
 	commit a.txt hello
 	git push -q origin main
 	git tag -a v1 -m v1
-	GIT_COMMITTER_EMAIL=bob@corp.example git tag -a v1-outer -m outer v1
+	GIT_COMMITTER_NAME=Bob GIT_COMMITTER_EMAIL=bob@corp.example git tag -a v1-outer -m outer v1
 	run git push origin v1-outer
 	[ "$status" -eq 0 ]
 }

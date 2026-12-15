@@ -27,6 +27,7 @@ pub const IN_REF: &str = "push under another name: git push <remote> HEAD:refs/h
 // ends at; a scan sets it on every commit and tag, since it counts them all.
 // `named` marks the address a committer or tagger field names, read from the
 // field, not found by the matcher: the verdict decides whether it counts.
+// `name` is the name beside it in that field.
 pub struct Finding {
     pub at: String,
     pub what: String,
@@ -34,6 +35,7 @@ pub struct Finding {
     pub kind: HitKind,
     pub address: Option<String>,
     pub ident: Option<(Kind, String, String)>,
+    pub name: Option<String>,
     pub unpublished: bool,
     pub named: bool,
 }
@@ -55,6 +57,7 @@ impl Finding {
             kind: h.kind,
             address: h.address.clone(),
             ident: None,
+            name: None,
             unpublished: false,
             named: false,
         }
@@ -140,6 +143,10 @@ fn object_findings(raw: &[u8], id: ObjectId, m: &Matcher) -> Vec<Finding> {
                 kind: HitKind::Email,
                 address: Some(i.email.clone()),
                 ident: Some((kind, hash.clone(), i.field.clone())),
+                name: i
+                    .raw
+                    .rsplit_once('<')
+                    .map(|(name, _)| name.trim().to_string()),
                 unpublished: false,
                 named: true,
             });
@@ -287,6 +294,7 @@ mod tests {
     fn hints(raw: &str) -> Vec<&'static str> {
         let details = Details {
             emails: vec![],
+            names: vec![],
             home: None,
             raw_login: Some("jdoe".into()),
             login: None,
@@ -297,6 +305,7 @@ mod tests {
         let v = Verdict::new(
             EmailFacts {
                 own: vec![ME.to_string()],
+                names: vec![],
                 repo_email: None,
                 outside: Outside::Unset,
                 login: Some("jdoe".into()),

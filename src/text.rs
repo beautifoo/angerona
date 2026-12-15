@@ -124,6 +124,7 @@ mod tests {
         Matcher::new(
             &Details {
                 emails: vec![],
+                names: vec![],
                 home: Some("/Users/jdoe".into()),
                 raw_login: Some("jdoe".into()),
                 login: Some("jdoe".into()),

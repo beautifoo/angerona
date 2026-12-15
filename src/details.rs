@@ -44,12 +44,14 @@ pub struct Machine {
     pub login: Option<String>,
     pub hosts: Vec<String>,
     pub env_emails: Vec<String>,
+    pub env_names: Vec<String>,
     pub config_files: Vec<PathBuf>,
 }
 
 // What counts as you, ready to build a matcher from.
 pub struct Details {
     pub emails: Vec<(String, String)>,
+    pub names: Vec<String>,
     pub home: Option<String>,
     pub raw_login: Option<String>,
     pub login: Option<String>,
@@ -212,6 +214,10 @@ pub fn machine() -> Machine {
         .filter_map(|k| env::var(k).ok())
         .filter(|e| !e.is_empty())
         .collect();
+    let env_names = ["GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"]
+        .iter()
+        .filter_map(|k| env::var(k).ok())
+        .collect();
 
     let mut config_files = Vec::new();
     if !env_true("GIT_CONFIG_NOSYSTEM") {
@@ -232,6 +238,7 @@ pub fn machine() -> Machine {
         login,
         hosts,
         env_emails,
+        env_names,
         config_files,
     }
 }
@@ -366,6 +373,7 @@ pub fn email_facts(d: &Details) -> EmailFacts {
         .unwrap_or(Outside::GitFailed);
     EmailFacts {
         own: d.emails.iter().map(|(e, _)| e.clone()).collect(),
+        names: d.names.clone(),
         repo_email: command_line("git", &["config", "--get", "user.email"])
             .map(|e| e.to_lowercase()),
         outside,
@@ -393,6 +401,20 @@ pub fn discover(m: &Machine) -> Details {
         let email = email.trim().to_lowercase();
         if !email.is_empty() && !is_noreply(&email) && !emails.iter().any(|(e, _)| *e == email) {
             emails.push((email, place));
+        }
+    }
+    // Your names, for a tagger field: an old tag of yours may carry an email
+    // no config holds any more.
+    let mut names: Vec<String> = Vec::new();
+    let config_names = config_values(&m.config_files, "user.name");
+    for name in m
+        .env_names
+        .iter()
+        .chain(config_names.iter().map(|(n, _)| n))
+    {
+        let name = name.trim().to_lowercase();
+        if !name.is_empty() && !names.contains(&name) {
+            names.push(name);
         }
     }
 
@@ -425,6 +447,7 @@ pub fn discover(m: &Machine) -> Details {
 
     Details {
         emails,
+        names,
         home: m.home.as_ref().map(|h| h.display().to_string()),
         raw_login: m.login.clone(),
         login,
@@ -452,6 +475,7 @@ mod tests {
             login: None,
             hosts: vec![],
             env_emails: vec![],
+            env_names: vec![],
             config_files: files,
         }
     }

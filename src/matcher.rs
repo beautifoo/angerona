@@ -218,6 +218,7 @@ mod tests {
         Matcher::new(
             &Details {
                 emails: vec![],
+                names: vec![],
                 home: Some("/Users/jdoe".into()),
                 raw_login: Some("jdoe".into()),
                 login: Some("jdoe".into()),
@@ -368,6 +369,7 @@ mod tests {
         Matcher::new(
             &Details {
                 emails: vec![],
+                names: vec![],
                 home: None,
                 raw_login: Some("ab".into()),
                 login: None,
@@ -400,6 +402,7 @@ mod tests {
         Matcher::new(
             &Details {
                 emails: vec![],
+                names: vec![],
                 home: None,
                 raw_login: None,
                 login: None,
@@ -416,6 +419,7 @@ mod tests {
         let m = Matcher::new(
             &Details {
                 emails: vec![],
+                names: vec![],
                 home: Some("/srv/me".into()),
                 raw_login: Some("jdoe".into()),
                 login: Some("jdoe".into()),
