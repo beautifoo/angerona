@@ -109,8 +109,13 @@ fn own_files_store(repo: &gix::Repository, storage: &str) -> bool {
             .any(|dir| std::fs::canonicalize(dir).ok() == named)
 }
 
-// The repository git would use in dir, with every config source but the git
-// binary's own, which only running git can find.
+// The repository git would use in dir, with every config source, the git
+// binary's own too: gix runs git once to find it, as a git built with its own
+// prefix (Homebrew's, nix's) reads no /etc/gitconfig.
 pub fn open(dir: &Path) -> Result<gix::Repository, Box<dyn Error>> {
-    Ok(open_at(&start(dir)?, Config::all())?)
+    let config = Config {
+        git_binary: true,
+        ..Config::all()
+    };
+    Ok(open_at(&start(dir)?, config)?)
 }

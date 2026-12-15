@@ -1250,6 +1250,19 @@ HOOK='f() { if command -v angerona >/dev/null 2>&1; then angerona check-push "$@
 	has "run git backfill --no-sparse --all first"
 }
 
+# A git built with its own system file (Homebrew's, nix's) reads it where
+# /etc/gitconfig isn't; the wrapper stands in for such a git.
+@test "scan reads the system config the git on PATH reads" {
+	repo
+	commit a.txt hello
+	printf '[remote "origin"]\n\tpromisor = true\n' >"$BATS_TEST_TMPDIR/sys.gitconfig"
+	mkdir -p "$BATS_TEST_TMPDIR/wrap"
+	printf '#!/bin/sh\nGIT_CONFIG_NOSYSTEM=0 GIT_CONFIG_SYSTEM=%s exec %s "$@"\n' "$BATS_TEST_TMPDIR/sys.gitconfig" "$(command -v git)" >"$BATS_TEST_TMPDIR/wrap/git"
+	chmod +x "$BATS_TEST_TMPDIR/wrap/git"
+	PATH=$BATS_TEST_TMPDIR/wrap:$PATH run env -u GIT_CONFIG_NOSYSTEM "$AG" scan
+	has "this clone is partial"
+}
+
 @test "scan never changes the repo" {
 	repo
 	commit a.txt /Users/jdoe/x
