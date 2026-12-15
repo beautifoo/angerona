@@ -18,6 +18,8 @@ rustix = { version = "1.1", features = ["system"] }
 curl = { version = "0.4", features = ["ssl", "static-curl", "static-ssl"] }
 
 [profile.release]
+# The macOS link wrapper strips and signs itself (.cargo/link-hardened); the
+# Linux release builds strip through .github/build-setup.yml.
 strip = "none"
 
 # The profile that 'dist' will build with

@@ -1,0 +1,8 @@
+# Steps dist puts before each build in release.yml (github-build-setup in
+# dist-workspace.toml); edit here, then run dist generate.
+# The Linux binaries drop their symbols, about 1 MB of each 4.8 MB archive,
+# so a backtrace shows no function names. macOS keeps strip = "none" for the
+# signing wrapper (.cargo/link-hardened).
+- name: Strip the Linux binaries
+  if: runner.os == 'Linux'
+  run: echo "CARGO_PROFILE_DIST_STRIP=symbols" >> "$GITHUB_ENV"

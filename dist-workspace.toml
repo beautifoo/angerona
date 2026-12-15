@@ -20,6 +20,8 @@ github-attestations = true
 # The Rust standard library's notices, copied from the pinned toolchain's
 # share/doc/rust; copy it again when rust-toolchain.toml moves.
 include = ["COPYRIGHT-library.html"]
+# Steps before each build, from .github/workflows: strips the Linux binaries.
+github-build-setup = "../build-setup.yml"
 
 [dist.github-custom-runners]
 global = "ubuntu-24.04"

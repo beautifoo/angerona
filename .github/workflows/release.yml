@@ -131,6 +131,9 @@ jobs:
             curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
             echo "$HOME/.cargo/bin" >> $GITHUB_PATH
           fi
+      - name: "Strip the Linux binaries"
+        if: "runner.os == 'Linux'"
+        run: "echo \"CARGO_PROFILE_DIST_STRIP=symbols\" >> \"$GITHUB_ENV\""
       - name: Install dist
         run: ${{ matrix.install_dist.run }}
       # Get the dist-manifest
