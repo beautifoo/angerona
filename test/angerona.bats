@@ -501,6 +501,23 @@ push_unchecked() {
 	has "note: not asking private ssh://localhost/~/origin.git what it holds"
 }
 
+# git gives the hook a <helper>::<address> remote whole.
+@test "the private-push note shows a helper remote's home path as ~" {
+	repo
+	commit a.txt hello
+	sha=$(git rev-parse HEAD)
+	run env ANGERONA_TEST_VISIBILITY=private "$AG" check-push origin "gcrypt::$HOME/backup" <<<"refs/heads/main $sha refs/heads/main 0000000000000000000000000000000000000000"
+	has "note: not asking private gcrypt::~/backup what it holds"
+}
+
+@test "the private-push note shows a home path in an ext command as ~" {
+	repo
+	commit a.txt hello
+	sha=$(git rev-parse HEAD)
+	run env ANGERONA_TEST_VISIBILITY=private "$AG" check-push origin "ext::ssh host %S $HOME/r.git" <<<"refs/heads/main $sha refs/heads/main 0000000000000000000000000000000000000000"
+	has "note: not asking private ext::ssh host %S ~/r.git what it holds"
+}
+
 @test "the private-push note drops the user of an scp URL with an IPv6 host" {
 	repo
 	commit a.txt hello

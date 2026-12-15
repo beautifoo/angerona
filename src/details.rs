@@ -78,31 +78,30 @@ pub fn tilde(path: &str) -> String {
     }
 }
 
-// The remote with the home folder written as ~ when its path starts with it:
-// a local path, an scp URL (host:/Users/<login>/r.git), or a URL, where git
-// reads /~/ after the host as the home folder.
+// The remote with the home folder written as ~ where a path starts with it:
+// at the start, after a colon (an scp host, a <helper>::) or a space (an
+// ext:: command), or after a URL's host, where git reads /~/ as the home
+// folder.
 pub fn tilde_within(text: &str) -> String {
     let home = env::var("HOME").unwrap_or_default();
     let home = home.trim_end_matches('/');
-    let head = &text[..text.find('/').unwrap_or(text.len())];
-    let (start, mark) = match text.find("://") {
-        Some(i) => (text[i + 3..].find('/').map(|j| i + 3 + j), "/~"),
-        None if head.is_empty() => (Some(0), "~"),
-        // After the scp host's colon; a bracketed IPv6 host has its own.
-        None => {
-            let host_end = head.rfind(']').map_or(0, |i| i + 1);
-            (head[host_end..].find(':').map(|i| host_end + i + 1), "~")
-        }
-    };
-    let Some(start) = start.filter(|_| !home.is_empty()) else {
+    if home.is_empty() {
         return text.to_string();
-    };
-    match text[start..].strip_prefix(home) {
-        Some(after) if after.is_empty() || after.starts_with('/') => {
-            format!("{}{mark}{after}", &text[..start])
-        }
-        _ => text.to_string(),
     }
+    let url_path = text
+        .find("://")
+        .and_then(|i| text[i + 3..].find('/').map(|j| i + 3 + j));
+    let (mut out, mut last) = (String::new(), 0);
+    for (i, _) in text.match_indices(home) {
+        let after = &text[i + home.len()..];
+        let starts = i == 0 || Some(i) == url_path || text[..i].ends_with([':', ' ', '\t']);
+        if starts && (after.is_empty() || after.starts_with('/')) {
+            out.push_str(&text[last..i]);
+            out.push_str(if Some(i) == url_path { "/~" } else { "~" });
+            last = i + home.len();
+        }
+    }
+    out + &text[last..]
 }
 
 // $XDG_CONFIG_HOME when absolute, else ~/.config, as git does.

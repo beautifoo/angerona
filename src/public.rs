@@ -46,13 +46,32 @@ pub fn is_local(url: &str) -> bool {
 // too: a URL is shown without either. Git takes some URLs gix can't read
 // (a bad percent escape), so those lose everything up to the last @ before
 // the path by hand. So does an scp URL, which gix doesn't read with a
-// bracketed IPv6 host: its user ends at the last @ before the host's colon.
+// bracketed IPv6 host: its host ends at the first colon outside brackets,
+// before any slash, and a user ends at the last @ before that.
 pub fn without_credentials(url: &str) -> String {
+    // git's <helper>::<address> remote: a scheme-like name, then ::.
+    if let Some((name, address)) = url.split_once("::")
+        && name.starts_with(|c: char| c.is_ascii_alphabetic())
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c))
+    {
+        return format!("{name}::{}", without_credentials(address));
+    }
     if !url.contains("://") {
-        let head = &url[..url.find('/').unwrap_or(url.len())];
-        return match head.rfind('@') {
-            Some(i) if head[i..].contains(':') => url[i + 1..].to_string(),
-            _ => url.to_string(),
+        let mut in_brackets = false;
+        let end = url.find(|c| {
+            in_brackets = (in_brackets || c == '[') && c != ']';
+            c == '/' || (c == ':' && !in_brackets)
+        });
+        return match end.filter(|&i| url[i..].starts_with(':')) {
+            Some(i) => match url[..i].rfind('@') {
+                // "[me@host]:path": the bracket stays.
+                Some(at) if url[..at].contains('[') => format!("[{}", &url[at + 1..]),
+                Some(at) => url[at + 1..].to_string(),
+                None => url.to_string(),
+            },
+            None => url.to_string(),
         };
     }
     match gix::url::parse(url) {
@@ -298,6 +317,26 @@ mod tests {
     #[test]
     fn hides_the_user_of_an_scp_url_with_an_ipv6_host() {
         assert_eq!(without_credentials("me@[::1]:/x/r.git"), "[::1]:/x/r.git");
+    }
+
+    // git takes a user inside the brackets too.
+    #[test]
+    fn hides_the_user_inside_an_scp_urls_brackets() {
+        assert_eq!(without_credentials("[me@host]:x/r.git"), "[host]:x/r.git");
+    }
+
+    // The scp host ends at the first colon: an @ after it is in the path.
+    #[test]
+    fn keeps_an_at_in_an_scp_path() {
+        assert_eq!(without_credentials("host:a@b:c/r.git"), "host:a@b:c/r.git");
+    }
+
+    #[test]
+    fn hides_the_user_of_a_helper_remote() {
+        assert_eq!(
+            without_credentials("gcrypt::me@host:/x/r.git"),
+            "gcrypt::host:/x/r.git"
+        );
     }
 
     fn resolve(h: &str) -> Option<String> {
