@@ -1624,7 +1624,7 @@ good_setup() {
 	has "hook.pre-push.enabled is no in"
 }
 
-# git reads an empty value and any zero as false, and a bare key as true.
+# git reads an empty value and any zero as false.
 @test "doctor reads the enabled keys as git does" {
 	only_git
 	good_setup
@@ -1636,7 +1636,7 @@ good_setup() {
 	has "hook.pre-push.enabled is 0x0 in"
 }
 
-@test "doctor passes a bare enabled key, which git reads as true" {
+@test "doctor leaves a bare enabled key, which git refuses, to git" {
 	only_git
 	good_setup
 	printf '[hook "angerona"]\n\tenabled\n' >"$BATS_TEST_TMPDIR/on.gitconfig"

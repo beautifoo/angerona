@@ -169,11 +169,12 @@ fn check_hook(
                 .map(|(_, v)| v.as_deref())
         };
         let shown = details::tilde(&file.display().to_string());
-        // git skips the hook when either key is false, in any file it reads.
-        // A bare key is true, and git skips a value it can't read as a
-        // boolean. shortcut: each value is judged alone, so a later `= true`
-        // that turns the hook back on is still flagged; read git's last value
-        // if that misleads.
+        // git skips the hook when either key is false, in any file it reads,
+        // and skips a value it can't read as a boolean. A bare key stops
+        // every commit and push with git's own error, so it is left to git.
+        // shortcut: each value is judged alone, so a later `= true` that
+        // turns the hook back on is still flagged; read git's last value if
+        // that misleads.
         for key in ["hook.angerona.enabled", "hook.pre-push.enabled"] {
             for value in values(key).flatten() {
                 if details::git_boolean(value) == Some(false) {
