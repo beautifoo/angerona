@@ -98,10 +98,10 @@ fn matcher_and_verdict(mode: Mode) -> (matcher::Matcher, Verdict) {
 }
 
 // A URL that can never be probed is asked about on every push, and nothing
-// is saved. A failure to ask is checked as public. The URL is shown without
-// its user and password.
+// is saved. A failure to ask is checked as public. The URL is shown as the
+// note shows it: without its user and password, its home folder as ~.
 fn ask_if_public(url: &str) -> bool {
-    let shown = public::without_credentials(url);
+    let shown = push::shown_remote(url);
     tty::ask(&format!("Treat {shown} as public? [Y/n]"), true).unwrap_or(true)
 }
 

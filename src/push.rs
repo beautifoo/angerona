@@ -121,6 +121,20 @@ pub struct Remote {
     pub held: Vec<ObjectId>,
 }
 
+// A remote as angerona shows it: without its user and password, and with the
+// home folder as ~ where a path starts with it. git ignores the host of a
+// file:// URL, so its path starts at the slash.
+pub fn shown_remote(url: &str) -> String {
+    let shown = without_credentials(url);
+    match shown.strip_prefix("file://") {
+        Some(rest) => {
+            let (host, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
+            format!("file://{host}{}", tilde(path))
+        }
+        None => tilde_within(&shown),
+    }
+}
+
 // A URL that can't be probed is asked about; a failure to ask, or to probe,
 // is checked as public. A private one is still checked for the home path,
 // login and machine name, which mean nothing off this machine; emails only
@@ -164,18 +178,7 @@ fn held(
         } else {
             "not asking private"
         };
-        // A remote's path may hold the home folder, after a host too: shown
-        // as ~. git ignores the user, password and host of a file:// URL, so
-        // its path starts at the slash, and the user and password go.
-        let shown = without_credentials(url);
-        let shown = match shown.strip_prefix("file://") {
-            Some(rest) => {
-                let (host, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
-                let host = host.rsplit_once('@').map_or(host, |(_, h)| h);
-                format!("file://{host}{}", tilde(path))
-            }
-            None => tilde_within(&shown),
-        };
+        let shown = shown_remote(url);
         eprintln!("angerona: note: {why} {shown} what it holds, scanning the whole history");
         return Vec::new();
     };

@@ -801,6 +801,15 @@ token_push() {
 	lacks token
 }
 
+@test "the unprobeable-URL question shows a home path as ~" {
+	repo
+	commit a.txt hello
+	export ANGERONA_TEST_VISIBILITY=unprobeable
+	printf 'refs/heads/main %s refs/heads/main %040d\n' "$(git rev-parse HEAD)" 0 >"$BATS_TEST_TMPDIR/refs"
+	run with_tty $'n\n' sh -c "'$AG' check-push origin 'localhost:$HOME/r.git' <'$BATS_TEST_TMPDIR/refs'"
+	has "Treat localhost:~/r.git as public?"
+}
+
 # A bin dir holding only git.
 only_git() {
 	mkdir -p "$BATS_TEST_TMPDIR/bin"
