@@ -98,8 +98,8 @@ All of it is found on the machine, with nothing to list by hand.
   `GIT_AUTHOR_EMAIL` and `GIT_COMMITTER_EMAIL`. A noreply address (GitHub's
   `<id>+<user>@users.noreply.github.com` and the like) is safe to publish and
   never counts. An email set in no git config on this machine is caught only as
-  the committer of an unpublished commit, the tagger of a tag on one, or in a
-  committer or tagger field under one of your git names (`user.name`).
+  the committer of an unpublished commit, the tagger of a tag on one, or in an
+  author, committer or tagger field under one of your git names (`user.name`).
   The repo's own email, the email git uses in this repo, when it differs from
   the one git uses outside any repo, is never reported in that repo: it is
   the identity the repo is meant to carry. A repo that sets none gets the one

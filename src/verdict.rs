@@ -97,11 +97,13 @@ impl Verdict {
     // matcher looks for those) nor noreply nor empty, which names nobody, and
     // only in an unpublished commit or a tag on one: there the committer and
     // tagger fields say who ran git, so fork syncs, upstream tags and patches
-    // you apply stay quiet. A merged tag's tagger never counts that way:
+    // you apply stay quiet. An author or a merged tag's tagger never counts
+    // that way: a patch you apply keeps its contributor as author, and
     // merging upstream's signed release is common. Under one of your names,
     // any of these counts whatever was pushed before: an old commit or tag of
-    // yours may carry an email no config holds any more, and published may
-    // mean only a private remote has it. A scan marks every commit and tag
+    // yours may carry an email no config holds any more, published may mean
+    // only a private remote has it, and fixing only the committer keeps the
+    // author. A scan marks every commit and tag
     // unpublished. A push reports emails only to a public repo. Why a scan
     // narrows it: on a team repo, thousands of other people's emails bury the
     // findings, so it reports one only when it is under your name, looks
@@ -117,7 +119,8 @@ impl Verdict {
             && f.name
                 .as_ref()
                 .is_some_and(|n| self.facts.names.contains(&n.trim().to_lowercase()));
-        let counts = (f.unpublished && field != Some("mergetag tagger")) || your_name;
+        let counts =
+            (f.unpublished && !matches!(field, Some("author" | "mergetag tagger"))) || your_name;
         if f.named && (!counts || address.is_empty() || is_noreply(address) || self.yours(address))
         {
             return false;
@@ -305,6 +308,26 @@ mod tests {
         let f = Finding {
             name: Some("Jane Doe".to_string()),
             ..named("mergetag tagger", "me@old.example", false)
+        };
+        assert_eq!(in_every_mode(&f), [true, false, true, true]);
+    }
+
+    // An applied patch keeps its contributor as author.
+    #[test]
+    fn a_strangers_author_is_never_kept() {
+        let f = Finding {
+            name: Some("Bob".to_string()),
+            ..named("author", "bob@corp.example", true)
+        };
+        assert_eq!(in_every_mode(&f), [false; 4]);
+    }
+
+    // Fixing only the committer of your old commit keeps the old author.
+    #[test]
+    fn an_unknown_author_email_under_your_name_is_kept_but_on_a_private_push() {
+        let f = Finding {
+            name: Some("Jane Doe".to_string()),
+            ..named("author", "me@old.example", false)
         };
         assert_eq!(in_every_mode(&f), [true, false, true, true]);
     }

@@ -373,13 +373,18 @@ pub fn email_facts(d: &Details) -> EmailFacts {
         .unwrap_or(Outside::GitFailed);
     EmailFacts {
         own: d.emails.iter().map(|(e, _)| e.clone()).collect(),
-        // The name git uses here too: one only this repo sets is yours.
+        // The name git uses here too: one only this repo sets is yours, and
+        // with no user.name git commits under the account's own name. git
+        // var fails when useConfigOnly finds no email; the config then still
+        // has the name.
         names: d
             .names
             .iter()
             .cloned()
             .chain(
-                command_line("git", &["config", "--get", "user.name"])
+                command_line("git", &["var", "GIT_COMMITTER_IDENT"])
+                    .and_then(|ident| ident.rsplit_once('<').map(|(name, _)| name.to_string()))
+                    .or_else(|| command_line("git", &["config", "--get", "user.name"]))
                     .map(|n| n.trim().to_lowercase())
                     .filter(|n| !n.is_empty() && !d.names.contains(n)),
             )
@@ -413,8 +418,8 @@ pub fn discover(m: &Machine) -> Details {
             emails.push((email, place));
         }
     }
-    // Your names, for a tagger field: an old tag of yours may carry an email
-    // no config holds any more.
+    // Your names, for the author, committer and tagger fields: an old commit
+    // or tag of yours may carry an email no config holds any more.
     let mut names: Vec<String> = Vec::new();
     let config_names = config_values(&m.config_files, "user.name");
     for name in m

@@ -447,6 +447,33 @@ merge_tag() {
 	[ "$status" -eq 0 ]
 }
 
+# The committer fix (--amend --no-edit) keeps the author.
+@test "your old email left in the author is checked" {
+	repo
+	printf 'hello\n' >a.txt
+	git add a.txt
+	GIT_AUTHOR_EMAIL=me@old-personal.example GIT_COMMITTER_EMAIL=me@old-personal.example git commit -qm a
+	git commit -q --amend --no-edit
+	run git push origin main
+	[ "$status" -eq 1 ]
+	has "author  email me@old-personal.example"
+	has "reset-author"
+}
+
+# With no user.name, git commits under the account's own name.
+@test "your old-email commit under git's fallback name is checked" {
+	repo
+	git config --global --unset user.name
+	printf 'hello\n' >a.txt
+	git add a.txt
+	GIT_COMMITTER_EMAIL=me@old-personal.example git commit -qm a
+	ANGERONA_TEST_VISIBILITY=private git push -q origin main
+	git init -q --bare "$BATS_TEST_TMPDIR/public.git"
+	git remote add public "$BATS_TEST_TMPDIR/public.git"
+	run git push public main
+	[ "$status" -eq 1 ]
+}
+
 # Published counts a private remote too; a public one may still lack it.
 @test "your old-email commit a private remote has is checked on a public one" {
 	repo
