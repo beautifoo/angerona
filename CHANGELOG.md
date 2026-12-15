@@ -1,5 +1,58 @@
 # Changelog
 
+## v0.1.1
+
+The pre-push hook:
+
+- A tag counts like a commit. A stranger's tag on a commit that a
+  remote-tracking branch already holds goes through, so a fork sync
+  that sends upstream's tags is no longer refused.
+- Your full git name counts. An author, committer or tagger under one
+  of your names (`user.name`, two words or more) with an email that no
+  config holds is refused, also when a remote already has it. This
+  catches old commits and release tags under an email you no longer
+  use, and a repo that moves from a private remote to a public one. A
+  merged signed tag counts the same way. A one-word name is left out,
+  since an upstream stranger may have it too; `angerona doctor` notes
+  it.
+- A tag message is checked after its signature too, and its line
+  numbers match the tag.
+- angerona reads the system config that the git on your PATH reads.
+  Homebrew's git, for example, reads no /etc/gitconfig.
+- The note for a private remote shows your home folder as ~ and hides
+  the remote's user and password. The question for a remote that
+  angerona can't probe does the same.
+- A login that is too short or too common, such as `root`, is no
+  longer matched as `~<login>/` either, as the other login rules
+  already did.
+
+`angerona doctor`:
+
+- It reads the system, XDG and global config with their includes, as
+  a push does, and checks the email that git uses outside any repo.
+- It asks git which hook command a push runs, and names the file that
+  sets another one. A different command in an `includeIf` file is a
+  note.
+- It names a file that switches the hook off with a false
+  `hook.angerona.enabled` or `hook.pre-push.enabled`.
+- It says so when it finds no email to keep out of pushes.
+
+`angerona scan`:
+
+- It marks a commit that a remote already has as `(pushed)` and gives
+  it a fix that needs no rewrite. It tells you to fetch first when it
+  advises a rewrite.
+- It reports an old email under your full git name.
+- It prints one line per email, in any letter case, with its newest
+  and oldest commit.
+
+The release:
+
+- Each Linux archive is about 1 MB smaller: the binaries have no
+  symbols.
+- The archives hold the Rust standard library's notices.
+- `brew test angerona` runs `angerona --version`.
+
 ## v0.1.0
 
 The first release. angerona is a git pre-push hook. It keeps

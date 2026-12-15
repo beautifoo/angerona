@@ -30,7 +30,7 @@ Or from source, with Rust 1.88 or later. On Linux this also needs a C
 compiler, make and perl, to build curl and OpenSSL into the binary.
 
 ```sh
-cargo install --locked --git https://github.com/beautifoo/angerona --tag v0.1.0
+cargo install --locked --git https://github.com/beautifoo/angerona --tag v0.1.1
 ```
 
 cargo puts angerona in `~/.cargo/bin`. If that folder is not on your PATH,

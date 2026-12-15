@@ -2134,7 +2134,7 @@ SOFTWARE.
 
 Used by:
 
-- [angerona 0.1.0](https://github.com/beautifoo/angerona)
+- [angerona 0.1.1](https://github.com/beautifoo/angerona)
 
 ```text
 MIT License
