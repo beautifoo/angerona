@@ -134,16 +134,32 @@ fn check_hook(
     }
 
     // git skips the hook when either key is false, in any file it reads.
+    // git itself reads each file's values as booleans, so a bare key is true
+    // and an empty one or any zero false.
     // shortcut: each value is judged alone, so a later `= true` that turns
     // the hook back on is still flagged; read git's last value if that misleads.
     for key in ["hook.angerona.enabled", "hook.pre-push.enabled"] {
-        for (value, file) in details::config_values(&machine.config_files, key) {
-            if details::git_boolean(&value) == Some(false) {
-                let shown = if value.is_empty() { "empty" } else { &value };
-                *problems += &format!(
-                    "{key} is {shown} in {}, so git never runs the hook; fix: remove that line\n",
-                    details::tilde(&file)
-                );
+        let values = details::config_values(&machine.config_files, key);
+        let mut files: Vec<&String> = values.iter().map(|(_, file)| file).collect();
+        files.dedup();
+        for file in files {
+            let Some(out) = Command::new("git")
+                .args(["config", "--file", file, "--type=bool", "--get-all", key])
+                .output()
+                .ok()
+                .filter(|o| o.status.success())
+            else {
+                continue;
+            };
+            let raw = values.iter().filter(|(_, f)| f == file).map(|(v, _)| v);
+            for (read, value) in String::from_utf8_lossy(&out.stdout).lines().zip(raw) {
+                if read == "false" {
+                    let shown = if value.is_empty() { "empty" } else { value };
+                    *problems += &format!(
+                        "{key} is {shown} in {}, so git never runs the hook; fix: remove that line\n",
+                        details::tilde(file)
+                    );
+                }
             }
         }
     }

@@ -1593,6 +1593,16 @@ good_setup() {
 	[ "$status" -eq 0 ]
 }
 
+# A bare user.email line has no address in it.
+@test "a bare user.email is no email of yours" {
+	only_git
+	good_setup
+	printf '[user]\n\temail\n' >"$BATS_TEST_TMPDIR/bare.gitconfig"
+	git config --global "includeIf.gitdir:/elsewhere/.path" "$BATS_TEST_TMPDIR/bare.gitconfig"
+	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
+	lacks "  true ("
+}
+
 # An includeIf for some repos replaces setup's line there; doctor reads from
 # /, where no gitdir includeIf matches, so it reads every file.
 @test "doctor names a file whose hook command is not setup's" {

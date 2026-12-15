@@ -127,7 +127,7 @@ fn git_bool(value: &str) -> bool {
 // A boolean as git reads one: true, yes, on, or a non-zero number in git's
 // form (0x hex, a leading 0 for octal, a k, m or g suffix); empty, false, no,
 // off or a zero is false. None for anything else, which git refuses.
-pub fn git_boolean(value: &str) -> Option<bool> {
+fn git_boolean(value: &str) -> Option<bool> {
     let value = value.trim().to_ascii_lowercase();
     match value.as_str() {
         "true" | "yes" | "on" => return Some(true),
@@ -321,12 +321,6 @@ fn read_values(
             for value in s.values(name) {
                 found.push((value.to_string(), path.display().to_string()));
             }
-            // A bare key, with no `=`, is git's true: gix gives it as empty.
-            if s.value_implicit(name) == Some(None)
-                && let Some(last) = found.last_mut()
-            {
-                last.0 = "true".to_string();
-            }
         }
     }
 }
@@ -432,20 +426,6 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
-    }
-
-    #[test]
-    fn a_bare_key_reads_as_true() {
-        let dir = temp("bare");
-        let file = dir.join("config");
-        fs::write(&file, "[a \"b\"]\n\tbare\n\tempty =\n").unwrap();
-        let read = |key| config_values(std::slice::from_ref(&file), key);
-        let values = (read("a.b.bare"), read("a.b.empty"));
-        fs::remove_dir_all(&dir).unwrap();
-        assert_eq!(
-            (values.0[0].0.as_str(), values.1[0].0.as_str()),
-            ("true", "")
-        );
     }
 
     fn machine_with_configs(files: Vec<PathBuf>) -> Machine {
