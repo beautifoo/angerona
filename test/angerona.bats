@@ -1756,6 +1756,18 @@ good_setup() {
 	has "problem: hook.angerona.enabled is false in $BATS_TEST_TMPDIR/x.inc"
 }
 
+# One file under two spellings is one file.
+@test "doctor names a file reached under two paths once" {
+	only_git
+	good_setup
+	mkdir -p "$BATS_TEST_TMPDIR/sub"
+	printf '[hook "angerona"]\n\tenabled = false\n' >"$BATS_TEST_TMPDIR/x.inc"
+	git config --global --add include.path "$BATS_TEST_TMPDIR/x.inc"
+	git config --global --add include.path "$BATS_TEST_TMPDIR/sub/../x.inc"
+	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
+	[ "$(grep -c 'enabled is false' <<<"$output")" -eq 1 ]
+}
+
 # A push reads the XDG file and ~/.gitconfig both.
 @test "doctor finds the hook in the XDG config next to ~/.gitconfig" {
 	only_git

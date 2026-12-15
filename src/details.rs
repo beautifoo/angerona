@@ -1,6 +1,5 @@
 use crate::verdict::{EmailFacts, Outside};
 use std::{
-    collections::HashSet,
     env, fs,
     path::{Path, PathBuf},
     process::Command,
@@ -271,10 +270,8 @@ fn expand_tilde(p: &str) -> PathBuf {
 // the file it is in, whatever the includeIf condition: a user.email set under
 // any of them may be one you commit with.
 pub fn config_values(files: &[PathBuf], key: &str) -> Vec<(String, String)> {
-    let mut seen = HashSet::new();
-    reached_files(files)
+    files_once(files)
         .into_iter()
-        .filter(|(path, _)| seen.insert(path.clone()))
         .filter_map(|(path, _)| {
             gix::config::File::from_path_no_includes(path.clone(), gix::config::Source::User)
                 .ok()
@@ -291,11 +288,25 @@ pub fn config_values(files: &[PathBuf], key: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-// Each file git may read from these and from what they include, with whether
-// an includeIf on the way makes it apply to some repos only. A file included
-// twice comes twice, as git reads it twice. The include chain ends loops, and
-// git stops at the same depth.
-pub fn reached_files(files: &[PathBuf]) -> Vec<(PathBuf, bool)> {
+// Each file git may read from these and from what they include, once, by the
+// real file a path names (a symlink, a ../ path): conditional when any way to
+// it goes through an includeIf, so that only some repos read it.
+pub fn files_once(files: &[PathBuf]) -> Vec<(PathBuf, bool)> {
+    let mut once: Vec<(PathBuf, PathBuf, bool)> = Vec::new();
+    for (path, conditional) in reached_files(files) {
+        let real = fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+        match once.iter_mut().find(|(r, _, _)| *r == real) {
+            Some((_, _, c)) => *c |= conditional,
+            None => once.push((real, path, conditional)),
+        }
+    }
+    once.into_iter().map(|(_, path, c)| (path, c)).collect()
+}
+
+// Each file reached, with whether an includeIf is on the way. A file
+// included twice comes twice, as git reads it twice. The include chain ends
+// loops, and git stops at the same depth.
+fn reached_files(files: &[PathBuf]) -> Vec<(PathBuf, bool)> {
     let mut found = Vec::new();
     for file in files {
         reach(file, false, &mut Vec::new(), &mut found);

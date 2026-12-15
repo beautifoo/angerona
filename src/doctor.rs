@@ -159,16 +159,8 @@ fn check_hook(
             *problems += "the pre-push hook is missing (hook.angerona.command, hook.angerona.event); fix: angerona setup\n"
         }
     }
-    // Every file git may read, includeIf ones too, each once: conditional
-    // when any way to it goes through an includeIf.
-    let mut files: Vec<(PathBuf, bool)> = Vec::new();
-    for (path, conditional) in details::reached_files(&machine.config_files) {
-        match files.iter_mut().find(|(p, _)| *p == path) {
-            Some((_, c)) => *c |= conditional,
-            None => files.push((path, conditional)),
-        }
-    }
-    for (file, conditional) in &files {
+    // Every file git may read, includeIf ones too.
+    for (file, conditional) in &details::files_once(&machine.config_files) {
         let entries = git_file_entries(file);
         let values = |key: &'static str| {
             entries
