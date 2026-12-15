@@ -483,6 +483,24 @@ push_unchecked() {
 	has "note: not asking private localhost:~/origin.git what it holds"
 }
 
+# Only a path that starts with the home folder is under it.
+@test "the private-push note keeps a home path deeper in a path" {
+	repo
+	commit a.txt hello
+	sha=$(git rev-parse HEAD)
+	run env ANGERONA_TEST_VISIBILITY=private "$AG" check-push origin "/mnt/old$HOME/origin.git" <<<"refs/heads/main $sha refs/heads/main 0000000000000000000000000000000000000000"
+	has "note: not asking private /mnt/old$HOME/origin.git what it holds"
+}
+
+# git reads /~/ after a URL's host as the home folder.
+@test "the private-push note keeps the slash after a URL's host" {
+	repo
+	commit a.txt hello
+	sha=$(git rev-parse HEAD)
+	run env ANGERONA_TEST_VISIBILITY=private "$AG" check-push origin "ssh://localhost$HOME/origin.git" <<<"refs/heads/main $sha refs/heads/main 0000000000000000000000000000000000000000"
+	has "note: not asking private ssh://localhost/~/origin.git what it holds"
+}
+
 @test "my email to a private remote passes" {
 	repo
 	printf 'hello\n' >a.txt

@@ -78,26 +78,31 @@ pub fn tilde(path: &str) -> String {
     }
 }
 
-// The text with the home folder written as ~ wherever a path starts with it,
-// as after the host of an ssh or scp URL (host:/Users/<login>/r.git).
+// The remote with the home folder written as ~ when its path starts with it:
+// a local path, an scp URL (host:/Users/<login>/r.git), or a URL, where git
+// reads /~/ after the host as the home folder.
 pub fn tilde_within(text: &str) -> String {
     let home = env::var("HOME").unwrap_or_default();
     let home = home.trim_end_matches('/');
-    if home.is_empty() {
-        return text.to_string();
-    }
-    let (mut out, mut rest) = (String::new(), text);
-    while let Some(i) = rest.find(home) {
-        let after = &rest[i + home.len()..];
-        out.push_str(&rest[..i]);
-        if after.is_empty() || after.starts_with('/') {
-            out.push('~');
-        } else {
-            out.push_str(home);
+    let head = &text[..text.find('/').unwrap_or(text.len())];
+    let (start, mark) = match text.find("://") {
+        Some(i) => (text[i + 3..].find('/').map(|j| i + 3 + j), "/~"),
+        None if head.is_empty() => (Some(0), "~"),
+        // After the scp host's colon; a bracketed IPv6 host has its own.
+        None => {
+            let host_end = head.rfind(']').map_or(0, |i| i + 1);
+            (head[host_end..].find(':').map(|i| host_end + i + 1), "~")
         }
-        rest = after;
+    };
+    let Some(start) = start.filter(|_| !home.is_empty()) else {
+        return text.to_string();
+    };
+    match text[start..].strip_prefix(home) {
+        Some(after) if after.is_empty() || after.starts_with('/') => {
+            format!("{}{mark}{after}", &text[..start])
+        }
+        _ => text.to_string(),
     }
-    out + rest
 }
 
 // $XDG_CONFIG_HOME when absolute, else ~/.config, as git does.
