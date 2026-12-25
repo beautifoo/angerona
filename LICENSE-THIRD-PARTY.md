@@ -1170,7 +1170,7 @@ DEALINGS IN THE SOFTWARE.
 
 Used by:
 
-- [libz-sys 1.1.32](https://github.com/rust-lang/libz-sys)
+- [libz-sys 1.1.33](https://github.com/rust-lang/libz-sys)
 
 ```text
 Copyright (c) 2014 Alex Crichton
