@@ -38,7 +38,8 @@ pub fn start(dir: &Path) -> std::io::Result<PathBuf> {
 // The repository git would use from start, as a hook sees it, reading the
 // config sources config allows: GIT_DIR and GIT_INDEX_FILE, which git sets for
 // the temporary index of commit -a or commit <paths>, are honoured. Replace
-// objects are off. Like git, ceiling directories that don't cover start are
+// objects are off, and so is GIT_NAMESPACE, under which gix lists only that
+// namespace's refs. Like git, ceiling directories that don't cover start are
 // ignored, not an error.
 pub fn open_at(start: &Path, config: Config) -> Result<gix::Repository, gix::Error> {
     let mut repo: gix::Repository =
@@ -57,6 +58,7 @@ pub fn open_at(start: &Path, config: Config) -> Result<gix::Repository, gix::Err
         )?
         .into();
     repo.objects.ignore_replacements = true;
+    repo.clear_namespace();
     Ok(repo)
 }
 

@@ -1512,6 +1512,26 @@ HOOK='f() { if command -v angerona >/dev/null 2>&1; then angerona check-push "$@
 	has /Users/jdoe
 }
 
+# A home path only the branch side reaches, with a clean main checked out.
+side_branch() {
+	repo
+	commit a.txt hello
+	git switch -q -c side
+	commit b.txt /Users/jdoe/x
+	git switch -q main
+}
+
+# git reads GIT_NAMESPACE only to serve a repo. This one has a HEAD of its
+# own, so a scan of its refs alone finds no error.
+@test "scan reads every branch when GIT_NAMESPACE is set" {
+	side_branch
+	git update-ref refs/namespaces/foo/refs/heads/main main
+	git symbolic-ref refs/namespaces/foo/HEAD refs/namespaces/foo/refs/heads/main
+	GIT_NAMESPACE=foo run "$AG" scan
+	[ "$status" -eq 1 ]
+	has /Users/jdoe
+}
+
 @test "scan reports my own machine-guessed tagger email" {
 	repo
 	commit a.txt hello
