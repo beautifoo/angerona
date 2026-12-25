@@ -1542,6 +1542,20 @@ side_branch() {
 	has "refs/heads/side is a symlink, which angerona can't read as a ref"
 }
 
+# The remote no longer holds side: only packed-refs still says it does, under
+# a newer value that gix skips.
+@test "a push is refused when a remote-tracking ref is a symlink" {
+	side_branch
+	git update-ref refs/remotes/origin/main side
+	git pack-refs --all
+	mkdir -p .git/refs/remotes/origin
+	git rev-parse main >"$BATS_TEST_TMPDIR/newer"
+	ln -s "$BATS_TEST_TMPDIR/newer" .git/refs/remotes/origin/main
+	ANGERONA_TEST_VISIBILITY=private run git push origin side
+	[ "$status" -eq 1 ]
+	has "refs/remotes/origin/main is a symlink, which angerona can't read as a ref, refusing to push"
+}
+
 @test "scan refuses a symlinked folder of refs, from a linked worktree too" {
 	side_branch
 	mkdir "$BATS_TEST_TMPDIR/team"

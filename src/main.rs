@@ -52,6 +52,7 @@ fn check_push(remote: &str, url: &str) -> i32 {
     if repo::reftable(&repo) {
         fail(repo::REFTABLE);
     }
+    repo::no_symlinked_refs(&repo).unwrap_or_else(|e| fail(&e.to_string()));
     let target = push::resolve(&repo, remote, url, ask_if_public);
     let (m, v) = matcher_and_verdict(Mode::Push {
         public: target.public,
