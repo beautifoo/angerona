@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.1.2
+
+Security updates:
+
+- gix 0.91 fixes four gitoxide advisories, one of them high
+  (GHSA-4c7q-gfc8-47vh). A build from source now needs Rust 1.95.
+- The Linux binaries hold OpenSSL 4.0.4 in place of 3.6.3, which
+  OpenSSL no longer supports, and the zlib of libz-sys 1.1.33
+  (RUSTSEC-2026-0544).
+
+The pre-push hook and `angerona scan`:
+
+- They read `GIT_REF_STORAGE_FORMAT`, the name git 2.98 gives
+  `GIT_REFERENCE_BACKEND`. A git before 2.98 reads only the old name,
+  so a repo passes only when both name the files store of its git
+  folder.
+
 ## v0.1.1
 
 The pre-push hook:
