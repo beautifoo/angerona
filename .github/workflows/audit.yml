@@ -1,0 +1,23 @@
+name: audit
+on:
+  push:
+  # An advisory can come out when nothing is pushed.
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# The crates Cargo.lock pins have no RustSec advisory of a vulnerability.
+# Advisories that only warn, such as an unmaintained crate, don't fail it.
+jobs:
+  cargo-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - run: rustup toolchain install
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: cargo-audit@0.23.0
+      - run: cargo audit
