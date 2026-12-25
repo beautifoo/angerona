@@ -58,7 +58,7 @@ fn findings(
     // A branch name a remote-tracking ref has is one a remote has; a pushed
     // branch gets one line, its local name's when it has one. A remote name
     // may hold a slash, so the longest one that fits is the remote.
-    let mut remotes: Vec<String> = repo.remote_names().iter().map(|r| r.to_string()).collect();
+    let mut remotes: Vec<String> = repo::remote_names(repo).into_iter().collect();
     remotes.sort_by_key(|r| Reverse(r.len()));
     let remote_branch = |name: &str| {
         let rest = name.strip_prefix("refs/remotes/")?;
@@ -336,7 +336,7 @@ pub fn run(repo: &gix::Repository, m: &Matcher, v: &Verdict) -> i32 {
                 return 0;
             }
             let out = render_scan(&plain, &groups);
-            if out.contains(FILTER) && !repo.remote_names().is_empty() {
+            if out.contains(FILTER) && !repo::remote_names(repo).is_empty() {
                 println!("{FETCH}");
             }
             print!("{out}");

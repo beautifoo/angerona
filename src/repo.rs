@@ -1,5 +1,6 @@
 use gix::open::permissions::Config;
 use std::{
+    collections::BTreeSet,
     env,
     error::Error,
     fs,
@@ -40,8 +41,6 @@ pub fn start(dir: &Path) -> std::io::Result<PathBuf> {
 // objects are off. Like git, ceiling directories that don't cover start are
 // ignored, not an error.
 pub fn open_at(start: &Path, config: Config) -> Result<gix::Repository, gix::Error> {
-    let mut trust = gix::sec::trust::Mapping::<gix::open::Options>::default();
-    trust.full.permissions.config = config;
     let mut repo: gix::Repository =
         gix::ThreadSafeRepository::discover_with_environment_overrides_opts(
             start,
@@ -49,18 +48,36 @@ pub fn open_at(start: &Path, config: Config) -> Result<gix::Repository, gix::Err
                 match_ceiling_dir_or_error: false,
                 ..Default::default()
             },
-            trust,
+            |mut options, trust| {
+                if trust == gix::sec::Trust::Full {
+                    options.permissions.config = config;
+                }
+                options
+            },
         )?
         .into();
     repo.objects.ignore_replacements = true;
     Ok(repo)
 }
 
+// The remotes git sees. gix's remote_names leaves out the repo's own config
+// once core.worktree names a folder another user owns, and git doesn't. Only
+// for naming refs: nothing here connects to a remote.
+pub fn remote_names(repo: &gix::Repository) -> BTreeSet<String> {
+    repo.config_snapshot()
+        .plumbing()
+        .sections_by_name("remote")
+        .into_iter()
+        .flatten()
+        .filter_map(|s| s.header().subsection_name().map(|n| n.to_string()))
+        .collect()
+}
+
 // Whether the clone is partial, by its config: what it lacks reads as
 // missing, since gix never fetches it.
 pub fn partial(repo: &gix::Repository) -> bool {
     let config = repo.config_snapshot();
-    let promisor = repo.remote_names().iter().any(|n| {
+    let promisor = remote_names(repo).iter().any(|n| {
         config
             .boolean(format!("remote.{n}.promisor").as_str())
             .unwrap_or(false)

@@ -1220,6 +1220,19 @@ HOOK='f() { if command -v angerona >/dev/null 2>&1; then angerona check-push "$@
 	has "a remote has this name"
 }
 
+# gix trusts the repo's own config less when core.worktree names a folder
+# another user owns, here root's /usr; git still reads its remotes.
+@test "scan reads the remotes when core.worktree is another user's folder" {
+	repo
+	commit a.txt hello
+	git branch jdoe/x
+	push_unchecked main jdoe/x
+	git branch -q -D jdoe/x
+	git config core.worktree /usr
+	run "$AG" scan
+	has "ref refs/remotes/origin/jdoe/x  login jdoe"
+}
+
 # The hint renames what the remote has, even when the local branch moved.
 @test "scan's rename hint keeps the remote's commits" {
 	repo
