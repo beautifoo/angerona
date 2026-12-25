@@ -790,6 +790,36 @@ reftable_repo() {
 	[ "$status" -eq 0 ]
 }
 
+# A linked worktree wt of repo r, as the cwd.
+worktree() {
+	repo
+	commit a.txt hello
+	git worktree add -q "$BATS_TEST_TMPDIR/wt" -b wt
+	cd "$BATS_TEST_TMPDIR/wt"
+}
+
+# git reads a relative files:// path from the common dir, and a linked
+# worktree's own refs from worktrees/<id> below it.
+@test "in a linked worktree, files:// naming the common dir passes" {
+	worktree
+	GIT_REFERENCE_BACKEND=files://. run "$AG" scan
+	[ "$status" -eq 0 ]
+}
+
+@test "in a linked worktree, files:// naming its git dir is refused" {
+	worktree
+	GIT_REFERENCE_BACKEND="files://$(git rev-parse --absolute-git-dir)" run "$AG" scan
+	[ "$status" -eq 1 ]
+	has "which angerona can't read"
+}
+
+@test "in a linked worktree, a relative files:// path is read from the common dir" {
+	worktree
+	GIT_REFERENCE_BACKEND=files://../.. run "$AG" scan
+	[ "$status" -eq 1 ]
+	has "which angerona can't read"
+}
+
 @test "a deletion-only push passes" {
 	repo
 	commit a.txt /Users/jdoe/x

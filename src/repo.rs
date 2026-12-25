@@ -114,9 +114,10 @@ pub fn reftable(repo: &gix::Repository) -> bool {
         .any(|s| !own_files_store(repo, s))
 }
 
-// files, or a files:// URI that names the git folder's own store: no path
-// (the common dir), or one that resolves there or to the git dir, a relative
-// one read from the git dir.
+// files, or a files:// URI that names the git folder's own store: no path, or
+// one that resolves to the common dir, a relative one read from there. Like
+// git, which in a linked worktree reads that worktree's refs from
+// worktrees/<id> below the path, so the worktree's git dir names no store.
 fn own_files_store(repo: &gix::Repository, storage: &str) -> bool {
     if storage.eq_ignore_ascii_case("files") {
         return true;
@@ -127,11 +128,9 @@ fn own_files_store(repo: &gix::Repository, storage: &str) -> bool {
     if path.is_empty() {
         return true;
     }
-    let named = std::fs::canonicalize(repo.git_dir().join(path)).ok();
-    named.is_some()
-        && [repo.git_dir(), repo.common_dir()]
-            .iter()
-            .any(|dir| std::fs::canonicalize(dir).ok() == named)
+    let common = repo.common_dir();
+    let named = std::fs::canonicalize(common.join(path)).ok();
+    named.is_some() && std::fs::canonicalize(common).ok() == named
 }
 
 // The repository git would use in dir, with every config source, the git
