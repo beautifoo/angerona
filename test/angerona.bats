@@ -1512,6 +1512,30 @@ HOOK='f() { if command -v angerona >/dev/null 2>&1; then angerona check-push "$@
 	has /Users/jdoe
 }
 
+@test "scan reads history only another worktree's detached HEAD reaches" {
+	repo
+	commit a.txt hello
+	git worktree add -q --detach "$BATS_TEST_TMPDIR/wt"
+	cd "$BATS_TEST_TMPDIR/wt"
+	commit b.txt /Users/jdoe/x
+	cd "$BATS_TEST_TMPDIR/r"
+	run "$AG" scan
+	[ "$status" -eq 1 ]
+	has /Users/jdoe
+}
+
+@test "scan in a linked worktree reads the main one's detached HEAD" {
+	repo
+	commit a.txt hello
+	git worktree add -q "$BATS_TEST_TMPDIR/wt" -b wt
+	git switch -q --detach
+	commit b.txt /Users/jdoe/x
+	cd "$BATS_TEST_TMPDIR/wt"
+	run "$AG" scan
+	[ "$status" -eq 1 ]
+	has /Users/jdoe
+}
+
 # A home path only the branch side reaches, with a clean main checked out.
 side_branch() {
 	repo

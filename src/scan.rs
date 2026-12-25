@@ -11,6 +11,7 @@ use std::{
     cmp::Reverse,
     collections::HashSet,
     error::Error,
+    iter::once,
     time::{Duration, Instant},
 };
 
@@ -97,9 +98,14 @@ fn findings(
             }
         }
     }
-    // HEAD is no ref: a detached one reaches commits no branch does.
-    if !repo.head()?.is_unborn() {
-        stack.push((repo.head_id()?.detach(), false));
+    // HEAD is no ref: a detached one, in any worktree, reaches commits no
+    // branch does. gix leaves a worktree with no gitdir file out of its list,
+    // and this can be one.
+    for tree in once(Ok(repo.clone())).chain(repo.worktrees_including_main()?) {
+        let tree = tree?;
+        if !tree.head()?.is_unborn() {
+            stack.push((tree.head_id()?.detach(), false));
+        }
     }
     // On top, so all they reach is walked first: a commit a remote already
     // has is first met, and marked, from there.
