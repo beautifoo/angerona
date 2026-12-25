@@ -732,6 +732,34 @@ reftable_repo() {
 	has "which angerona can't read"
 }
 
+# Since git 2.98 GIT_REF_STORAGE_FORMAT is the name, GIT_REFERENCE_BACKEND
+# the old one. angerona runs by hand here, since an older git ignores it.
+@test "scan refuses a repo that GIT_REF_STORAGE_FORMAT points at reftable" {
+	repo
+	commit a.txt hello
+	GIT_REF_STORAGE_FORMAT=reftable run "$AG" scan
+	[ "$status" -eq 1 ]
+	has "which angerona can't read"
+}
+
+# A git before 2.98 reads only the old name, whatever the new one says.
+@test "scan refuses when GIT_REFERENCE_BACKEND alone points at reftable" {
+	repo
+	commit a.txt hello
+	GIT_REF_STORAGE_FORMAT=files GIT_REFERENCE_BACKEND=reftable run "$AG" scan
+	[ "$status" -eq 1 ]
+	has "which angerona can't read"
+}
+
+# A git before 2.98 ignores GIT_REF_STORAGE_FORMAT and reads the repo's
+# reftable store.
+@test "GIT_REF_STORAGE_FORMAT=files doesn't let a reftable repo through" {
+	reftable_repo
+	GIT_REF_STORAGE_FORMAT=files run "$AG" scan
+	[ "$status" -eq 1 ]
+	has "which angerona can't read"
+}
+
 # git reads extensions only from the repo's own config.
 @test "a global extensions.refStorage doesn't refuse a files repo" {
 	repo

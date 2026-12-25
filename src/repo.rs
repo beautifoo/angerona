@@ -75,10 +75,14 @@ pub const REFTABLE: &str =
 
 // Whether the refs are anywhere but the git folder's files store. Like git,
 // it reads extensions.refStorage from the repo's own config file only, not
-// what that file includes, and lets GIT_REFERENCE_BACKEND override it; a
-// value can also be a URI such as reftable://<path> or files://<path>.
+// what that file includes, and lets GIT_REFERENCE_BACKEND override it; git
+// 2.98 reads GIT_REF_STORAGE_FORMAT first and that old name only when it is
+// unset. Which git runs the hook isn't known, so both readings must name the
+// files store. A value can also be a URI such as reftable://<path> or
+// files://<path>.
 pub fn reftable(repo: &gix::Repository) -> bool {
-    let storage = std::env::var("GIT_REFERENCE_BACKEND").ok().or_else(|| {
+    let var = |name| env::var_os(name).map(|v| v.to_string_lossy().into_owned());
+    let older = var("GIT_REFERENCE_BACKEND").or_else(|| {
         repo.config_snapshot()
             .plumbing()
             .string_filter("extensions.refStorage", |meta| {
@@ -86,7 +90,11 @@ pub fn reftable(repo: &gix::Repository) -> bool {
             })
             .map(|s| s.to_string())
     });
-    storage.is_some_and(|s| !own_files_store(repo, &s))
+    let newer = var("GIT_REF_STORAGE_FORMAT").or_else(|| older.clone());
+    [newer, older]
+        .iter()
+        .flatten()
+        .any(|s| !own_files_store(repo, s))
 }
 
 // files, or a files:// URI that names the git folder's own store: no path
