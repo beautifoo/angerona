@@ -48,6 +48,7 @@ fn findings(
     let mut stack = Vec::new();
     let mut tracked = Vec::new();
     let mut refs = Vec::new();
+    repo::no_symlinked_refs(repo)?;
     for r in repo.references()?.all()? {
         let r = r?;
         refs.push((

@@ -1532,6 +1532,28 @@ side_branch() {
 	has /Users/jdoe
 }
 
+# git follows a symlink below refs/, and gix skips it without an error.
+@test "scan refuses a branch whose ref file is a symlink" {
+	side_branch
+	mv .git/refs/heads/side "$BATS_TEST_TMPDIR/side"
+	ln -s "$BATS_TEST_TMPDIR/side" .git/refs/heads/side
+	run "$AG" scan
+	[ "$status" -eq 1 ]
+	has "refs/heads/side is a symlink, which angerona can't read as a ref"
+}
+
+@test "scan refuses a symlinked folder of refs, from a linked worktree too" {
+	side_branch
+	mkdir "$BATS_TEST_TMPDIR/team"
+	mv .git/refs/heads/side "$BATS_TEST_TMPDIR/team/side"
+	ln -s "$BATS_TEST_TMPDIR/team" .git/refs/heads/team
+	git worktree add -q "$BATS_TEST_TMPDIR/wt" -b wt
+	cd "$BATS_TEST_TMPDIR/wt"
+	run "$AG" scan
+	[ "$status" -eq 1 ]
+	has "refs/heads/team is a symlink, which angerona can't read as a ref"
+}
+
 @test "scan reports my own machine-guessed tagger email" {
 	repo
 	commit a.txt hello

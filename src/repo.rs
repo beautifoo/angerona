@@ -1,9 +1,11 @@
+use crate::details::tilde;
 use gix::open::permissions::Config;
 use std::{
     collections::BTreeSet,
     env,
     error::Error,
     fs,
+    io::ErrorKind,
     os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
 };
@@ -133,6 +135,34 @@ fn own_files_store(repo: &gix::Repository, storage: &str) -> bool {
     let common = repo.common_dir();
     let named = std::fs::canonicalize(common.join(path)).ok();
     named.is_some() && std::fs::canonicalize(common).ok() == named
+}
+
+// An error when a ref, or a folder of refs, is a symlink: git follows it, and
+// gix skips it without an error, or reads an old value from packed-refs. The
+// refs folder itself may be one, since gix follows that.
+pub fn no_symlinked_refs(repo: &gix::Repository) -> Result<(), Box<dyn Error>> {
+    let mut dirs = vec![repo.common_dir().join("refs"), repo.git_dir().join("refs")];
+    while let Some(dir) = dirs.pop() {
+        let entries = match fs::read_dir(&dir) {
+            // A linked worktree can have no refs folder of its own.
+            Err(e) if e.kind() == ErrorKind::NotFound => continue,
+            entries => entries?,
+        };
+        for entry in entries {
+            let entry = entry?;
+            let kind = entry.file_type()?;
+            if kind.is_symlink() {
+                let path = tilde(&entry.path().to_string_lossy());
+                return Err(
+                    format!("{path} is a symlink, which angerona can't read as a ref").into(),
+                );
+            }
+            if kind.is_dir() {
+                dirs.push(entry.path());
+            }
+        }
+    }
+    Ok(())
 }
 
 // The repository git would use in dir, with every config source, the git
