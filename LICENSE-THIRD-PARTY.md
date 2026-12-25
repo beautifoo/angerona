@@ -574,7 +574,7 @@ DEALINGS IN THE SOFTWARE.
 
 Used by:
 
-- [gix-imara-diff 0.3.3](https://github.com/GitoxideLabs/gitoxide)
+- [gix-imara-diff 0.3.4](https://github.com/GitoxideLabs/gitoxide)
 
 ```text
                               Apache License
@@ -1132,10 +1132,10 @@ DEALINGS IN THE SOFTWARE.
 Used by:
 
 - [cfg-if 1.0.5](https://github.com/rust-lang/cfg-if)
-- [filetime 0.2.29](https://github.com/alexcrichton/filetime)
+- [filetime 0.2.30](https://github.com/alexcrichton/filetime)
 - [openssl-probe 0.1.6](https://github.com/alexcrichton/openssl-probe)
 - [openssl-sys 0.9.119](https://github.com/rust-openssl/rust-openssl)
-- [socket2 0.6.5](https://github.com/rust-lang/socket2)
+- [socket2 0.6.7](https://github.com/rust-lang/socket2)
 
 ```text
 Copyright (c) 2014 Alex Crichton
@@ -1236,7 +1236,7 @@ THE SOFTWARE.
 
 Used by:
 
-- [errno 0.3.14](https://github.com/lambda-fairy/rust-errno)
+- [errno 0.3.15](https://github.com/lambda-fairy/rust-errno)
 
 ```text
 Copyright (c) 2014 Chris Wong
@@ -1272,9 +1272,9 @@ DEALINGS IN THE SOFTWARE.
 Used by:
 
 - [bitflags 2.13.2](https://github.com/bitflags/bitflags)
-- [regex-automata 0.4.18](https://github.com/rust-lang/regex)
-- [regex-syntax 0.8.11](https://github.com/rust-lang/regex)
-- [regex 1.13.1](https://github.com/rust-lang/regex)
+- [regex-automata 0.4.19](https://github.com/rust-lang/regex)
+- [regex-syntax 0.8.12](https://github.com/rust-lang/regex)
+- [regex 1.13.2](https://github.com/rust-lang/regex)
 
 ```text
 Copyright (c) 2014 The Rust Project Developers
@@ -1381,7 +1381,7 @@ Used by:
 
 - [hashbrown 0.14.5](https://github.com/rust-lang/hashbrown)
 - [hashbrown 0.16.1](https://github.com/rust-lang/hashbrown)
-- [hashbrown 0.17.1](https://github.com/rust-lang/hashbrown)
+- [hashbrown 0.17.2](https://github.com/rust-lang/hashbrown)
 
 ```text
 Copyright (c) 2016 Amanieu d'Antras
@@ -1665,7 +1665,7 @@ DEALINGS IN THE SOFTWARE.
 
 Used by:
 
-- [arc-swap 1.9.4](https://github.com/vorner/arc-swap)
+- [arc-swap 1.9.5](https://github.com/vorner/arc-swap)
 
 ```text
 Copyright (c) 2017 arc-swap developers
@@ -1735,7 +1735,7 @@ DEALINGS IN THE SOFTWARE.
 
 Used by:
 
-- [bytes 1.12.1](https://github.com/tokio-rs/bytes)
+- [bytes 1.12.2](https://github.com/tokio-rs/bytes)
 
 ```text
 Copyright (c) 2018 Carl Lerche
@@ -1805,7 +1805,7 @@ DEALINGS IN THE SOFTWARE.
 
 Used by:
 
-- [smallvec 1.16.5](https://github.com/servo/rust-smallvec)
+- [smallvec 1.16.7](https://github.com/smallvec/smallvec)
 
 ```text
 Copyright (c) 2018 The Servo Project Developers
@@ -1840,7 +1840,7 @@ DEALINGS IN THE SOFTWARE.
 
 Used by:
 
-- [getrandom 0.4.3](https://github.com/rust-random/getrandom)
+- [getrandom 0.4.4](https://github.com/rust-random/getrandom)
 
 ```text
 Copyright (c) 2018-2026 The rust-random Project Developers
@@ -1970,7 +1970,7 @@ SOFTWARE.
 
 Used by:
 
-- [libc 0.2.191](https://github.com/rust-lang/libc)
+- [libc 0.2.192](https://github.com/rust-lang/libc)
 
 ```text
 Copyright (c) The Rust Project Developers
@@ -2072,7 +2072,7 @@ SOFTWARE.
 
 Used by:
 
-- [crc32fast 1.5.4](https://github.com/srijs/rust-crc32fast)
+- [crc32fast 1.5.6](https://github.com/srijs/rust-crc32fast)
 
 ```text
 MIT License
@@ -2194,14 +2194,14 @@ SOFTWARE.
 Used by:
 
 - [fastrand 2.5.0](https://github.com/smol-rs/fastrand)
-- [itoa 1.0.18](https://github.com/dtolnay/itoa)
+- [itoa 1.0.19](https://github.com/dtolnay/itoa)
 - [linux-raw-sys 0.12.1](https://github.com/sunfishcode/linux-raw-sys)
 - [once_cell 1.21.4](https://github.com/matklad/once_cell)
 - [proc-macro2 1.0.107](https://github.com/dtolnay/proc-macro2)
 - [quote 1.0.47](https://github.com/dtolnay/quote)
-- [rustix 1.1.6](https://github.com/bytecodealliance/rustix)
+- [rustix 1.1.7](https://github.com/bytecodealliance/rustix)
 - [rustversion 1.0.23](https://github.com/dtolnay/rustversion)
-- [syn 2.0.119](https://github.com/dtolnay/syn)
+- [syn 3.0.10](https://github.com/dtolnay/syn)
 - [unicode-ident 1.0.27](https://github.com/dtolnay/unicode-ident)
 
 ```text
@@ -2235,7 +2235,7 @@ DEALINGS IN THE SOFTWARE.
 
 Used by:
 
-- [allocator-api2 0.2.21](https://github.com/zakarumych/allocator-api2)
+- [allocator-api2 0.2.22](https://github.com/zakarumych/allocator-api2)
 
 ```text
 Permission is hereby granted, free of charge, to any
@@ -2270,18 +2270,18 @@ Used by:
 
 - [gix-actor 0.44.1](https://github.com/GitoxideLabs/gitoxide)
 - [gix-attributes 0.37.1](https://github.com/GitoxideLabs/gitoxide)
-- [gix-bitmap 0.6.1](https://github.com/GitoxideLabs/gitoxide)
-- [gix-chunk 0.10.1](https://github.com/GitoxideLabs/gitoxide)
-- [gix-command 0.12.1](https://github.com/GitoxideLabs/gitoxide)
+- [gix-bitmap 0.6.2](https://github.com/GitoxideLabs/gitoxide)
+- [gix-chunk 0.10.2](https://github.com/GitoxideLabs/gitoxide)
+- [gix-command 0.12.2](https://github.com/GitoxideLabs/gitoxide)
 - [gix-commitgraph 0.42.0](https://github.com/GitoxideLabs/gitoxide)
-- [gix-config-value 0.21.1](https://github.com/GitoxideLabs/gitoxide)
+- [gix-config-value 0.21.2](https://github.com/GitoxideLabs/gitoxide)
 - [gix-config 0.62.2](https://github.com/GitoxideLabs/gitoxide)
 - [gix-credentials 0.42.1](https://github.com/GitoxideLabs/gitoxide)
 - [gix-date 0.18.1](https://github.com/GitoxideLabs/gitoxide)
 - [gix-diff 0.70.0](https://github.com/GitoxideLabs/gitoxide)
 - [gix-dir 0.32.0](https://github.com/GitoxideLabs/gitoxide)
 - [gix-discover 0.57.1](https://github.com/GitoxideLabs/gitoxide)
-- [gix-error 0.5.2](https://github.com/GitoxideLabs/gitoxide)
+- [gix-error 0.5.3](https://github.com/GitoxideLabs/gitoxide)
 - [gix-filter 0.36.1](https://github.com/GitoxideLabs/gitoxide)
 - [gix-fs 0.24.1](https://github.com/GitoxideLabs/gitoxide)
 - [gix-glob 0.29.1](https://github.com/GitoxideLabs/gitoxide)
@@ -2290,18 +2290,18 @@ Used by:
 - [gix-ignore 0.24.1](https://github.com/GitoxideLabs/gitoxide)
 - [gix-index 0.58.0](https://github.com/GitoxideLabs/gitoxide)
 - [gix-lock 26.0.1](https://github.com/GitoxideLabs/gitoxide)
-- [gix-macros 0.2.1](https://github.com/GitoxideLabs/gitoxide)
+- [gix-macros 0.2.2](https://github.com/GitoxideLabs/gitoxide)
 - [gix-negotiate 0.38.0](https://github.com/GitoxideLabs/gitoxide)
 - [gix-object 0.66.1](https://github.com/GitoxideLabs/gitoxide)
 - [gix-odb 0.87.0](https://github.com/GitoxideLabs/gitoxide)
 - [gix-pack 0.77.0](https://github.com/GitoxideLabs/gitoxide)
 - [gix-packetline 0.24.1](https://github.com/GitoxideLabs/gitoxide)
 - [gix-parallel 0.50.1](https://github.com/GitoxideLabs/gitoxide)
-- [gix-path 0.14.1](https://github.com/GitoxideLabs/gitoxide)
+- [gix-path 0.14.2](https://github.com/GitoxideLabs/gitoxide)
 - [gix-pathspec 0.22.1](https://github.com/GitoxideLabs/gitoxide)
 - [gix-prompt 0.19.1](https://github.com/GitoxideLabs/gitoxide)
 - [gix-protocol 0.68.0](https://github.com/GitoxideLabs/gitoxide)
-- [gix-quote 0.10.1](https://github.com/GitoxideLabs/gitoxide)
+- [gix-quote 0.10.2](https://github.com/GitoxideLabs/gitoxide)
 - [gix-ref 0.69.1](https://github.com/GitoxideLabs/gitoxide)
 - [gix-refspec 0.47.1](https://github.com/GitoxideLabs/gitoxide)
 - [gix-revision 0.52.0](https://github.com/GitoxideLabs/gitoxide)
@@ -2311,14 +2311,14 @@ Used by:
 - [gix-status 0.37.0](https://github.com/GitoxideLabs/gitoxide)
 - [gix-submodule 0.36.1](https://github.com/GitoxideLabs/gitoxide)
 - [gix-tempfile 26.0.1](https://github.com/GitoxideLabs/gitoxide)
-- [gix-trace 0.3.1](https://github.com/GitoxideLabs/gitoxide)
+- [gix-trace 0.3.2](https://github.com/GitoxideLabs/gitoxide)
 - [gix-transport 0.62.0](https://github.com/GitoxideLabs/gitoxide)
 - [gix-traverse 0.64.0](https://github.com/GitoxideLabs/gitoxide)
 - [gix-url 0.40.1](https://github.com/GitoxideLabs/gitoxide)
-- [gix-utils 0.5.2](https://github.com/GitoxideLabs/gitoxide)
-- [gix-validate 0.13.1](https://github.com/GitoxideLabs/gitoxide)
+- [gix-utils 0.5.3](https://github.com/GitoxideLabs/gitoxide)
+- [gix-validate 0.13.2](https://github.com/GitoxideLabs/gitoxide)
 - [gix-worktree 0.59.0](https://github.com/GitoxideLabs/gitoxide)
-- [gix-zlib 0.4.0](https://github.com/GitoxideLabs/gitoxide)
+- [gix-zlib 0.4.1](https://github.com/GitoxideLabs/gitoxide)
 - [gix 0.90.0](https://github.com/GitoxideLabs/gitoxide)
 
 ```text
@@ -2393,11 +2393,11 @@ THE SOFTWARE.
 Used by:
 
 - [aho-corasick 1.1.5](https://github.com/BurntSushi/aho-corasick)
-- [byteorder 1.5.0](https://github.com/BurntSushi/byteorder)
-- [jiff-core 0.1.2](https://github.com/BurntSushi/jiff)
-- [jiff 0.2.39](https://github.com/BurntSushi/jiff)
-- [memchr 2.8.3](https://github.com/BurntSushi/memchr)
-- [walkdir 2.5.0](https://github.com/BurntSushi/walkdir)
+- [byteorder 1.5.1](https://github.com/BurntSushi/byteorder)
+- [jiff-core 0.1.8](https://github.com/BurntSushi/jiff)
+- [jiff 0.2.46](https://github.com/BurntSushi/jiff)
+- [memchr 2.8.4](https://github.com/BurntSushi/memchr)
+- [walkdir 2.5.1](https://github.com/BurntSushi/walkdir)
 
 ```text
 The MIT License (MIT)
@@ -2459,7 +2459,7 @@ THE SOFTWARE.
 
 Used by:
 
-- [bstr 1.13.1](https://github.com/BurntSushi/bstr)
+- [bstr 1.14.0](https://github.com/BurntSushi/bstr)
 
 ```text
 The MIT License (MIT)
@@ -2562,7 +2562,7 @@ OTHER DEALINGS IN THE SOFTWARE.
 
 Used by:
 
-- [gix-trace 0.3.1](https://github.com/GitoxideLabs/gitoxide)
+- [gix-trace 0.3.2](https://github.com/GitoxideLabs/gitoxide)
 
 ```text
 The `gix-trace::forest` module is derived from tracing-forest 0.2.0
@@ -2645,7 +2645,7 @@ authorization of the copyright holder.
 
 Used by:
 
-- [zlib-rs 0.6.8](https://github.com/trifectatechfoundation/zlib-rs)
+- [zlib-rs 0.6.10](https://github.com/trifectatechfoundation/zlib-rs)
 
 ```text
 (C) 2024 Trifecta Tech Foundation 
