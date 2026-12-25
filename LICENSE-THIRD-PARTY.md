@@ -1943,7 +1943,7 @@ SOFTWARE.
 
 Used by:
 
-- [angerona 0.1.2](https://github.com/beautifoo/angerona)
+- [angerona 0.1.3](https://github.com/beautifoo/angerona)
 
 ```text
 MIT License

@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.1.3
+
+The pre-push hook and `angerona scan`:
+
+- They refuse a repo with a symlink below `.git/refs`, which angerona
+  can't read as a ref, and name the symlink. Before, the hook could
+  miss a leak in a push to a private remote, and `scan` could report a
+  clean repo.
+- They read a relative `files://` ref store from the common git dir, as
+  git does, also in a linked worktree.
+
+`angerona scan`:
+
+- It reads the refs and the HEAD of every worktree. Before, it missed a
+  commit that only another worktree's detached HEAD or own ref reaches.
+- It reads every ref when `GIT_NAMESPACE` is set.
+- An error for a ref or a HEAD that it can't read names the git folder.
+
 ## v0.1.2
 
 Security updates:
