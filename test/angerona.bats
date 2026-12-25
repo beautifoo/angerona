@@ -1536,6 +1536,32 @@ HOOK='f() { if command -v angerona >/dev/null 2>&1; then angerona check-push "$@
 	has /Users/jdoe
 }
 
+# git keeps refs/worktree/* and refs/bisect/* per worktree, and shows a
+# worktree only its own.
+@test "scan reads the refs only another worktree has" {
+	repo
+	commit a.txt hello
+	git worktree add -q --detach "$BATS_TEST_TMPDIR/wt"
+	cd "$BATS_TEST_TMPDIR/wt"
+	commit b.txt /Users/jdoe/x
+	git update-ref refs/worktree/x HEAD
+	git switch -q --detach main
+	cd "$BATS_TEST_TMPDIR/r"
+	run "$AG" scan
+	[ "$status" -eq 1 ]
+	has /Users/jdoe
+}
+
+@test "scan names the worktree whose HEAD it can't read" {
+	repo
+	commit a.txt hello
+	git worktree add -q --detach "$BATS_TEST_TMPDIR/wt"
+	echo garbage >.git/worktrees/wt/HEAD
+	run "$AG" scan
+	[ "$status" -eq 1 ]
+	has "/r/.git/worktrees/wt: The reference at \"HEAD\" could not be decoded"
+}
+
 # A home path only the branch side reaches, with a clean main checked out.
 side_branch() {
 	repo

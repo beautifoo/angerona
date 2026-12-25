@@ -1,5 +1,6 @@
 use crate::{
     check::{Finding, IN_REF, commit_findings, item_findings, tag_findings},
+    details::tilde,
     matcher::{Kind as HitKind, Matcher},
     push::{made_at, parents, read},
     repo,
@@ -9,7 +10,7 @@ use crate::{
 use gix::{ObjectId, objs::Kind};
 use std::{
     cmp::Reverse,
-    collections::HashSet,
+    collections::{BTreeSet, HashSet},
     error::Error,
     iter::once,
     time::{Duration, Instant},
@@ -34,6 +35,29 @@ const FETCH: &str = "angerona: scan counts a commit as pushed only when a remote
 const PARTIAL: &str = "angerona: this clone is partial, and scan never downloads what it lacks; \
                        run git backfill --no-sparse --all first";
 
+// A ref's name, and the id it names or None when it names another ref.
+type Ref = (String, Option<ObjectId>);
+
+// The refs a worktree sees, its own and the shared ones, and its HEAD's
+// commit, None when unborn. HEAD is no ref: a detached one reaches commits no
+// branch does.
+fn refs_and_head(tree: &gix::Repository) -> Result<(Vec<Ref>, Option<ObjectId>), Box<dyn Error>> {
+    let mut refs = Vec::new();
+    for r in tree.references()?.all()? {
+        let r = r?;
+        refs.push((
+            r.name().as_bstr().to_string(),
+            r.target().try_id().map(|id| id.to_owned()),
+        ));
+    }
+    let head = if tree.head()?.is_unborn() {
+        None
+    } else {
+        Some(tree.head_id()?.detach())
+    };
+    Ok((refs, head))
+}
+
 // Every ref name, then every commit and tag reachable from any ref, each
 // once, newest first, as unpublished, but a commit a remote already has gets
 // the hint for that; then each file of HEAD, whole.
@@ -48,14 +72,17 @@ fn findings(
     // Each object to read, and whether a remote-tracking ref reaches it.
     let mut stack = Vec::new();
     let mut tracked = Vec::new();
-    let mut refs = Vec::new();
-    repo::no_symlinked_refs(repo)?;
-    for r in repo.references()?.all()? {
-        let r = r?;
-        refs.push((
-            r.name().as_bstr().to_string(),
-            r.target().try_id().map(|id| id.to_owned()),
-        ));
+    // A set, since every worktree lists the refs they share. gix leaves a
+    // worktree with no gitdir file out of its list, and this can be one.
+    let mut refs = BTreeSet::new();
+    let mut heads = Vec::new();
+    for tree in once(Ok(repo.clone())).chain(repo.worktrees_including_main()?) {
+        let tree = tree?;
+        repo::no_symlinked_refs(&tree)?;
+        let (own, head) = refs_and_head(&tree)
+            .map_err(|e| format!("{}: {e}", tilde(&tree.git_dir().to_string_lossy())))?;
+        refs.extend(own);
+        heads.extend(head.map(|id| (id, false)));
     }
     // A branch name a remote-tracking ref has is one a remote has; a pushed
     // branch gets one line, its local name's when it has one. A remote name
@@ -98,15 +125,7 @@ fn findings(
             }
         }
     }
-    // HEAD is no ref: a detached one, in any worktree, reaches commits no
-    // branch does. gix leaves a worktree with no gitdir file out of its list,
-    // and this can be one.
-    for tree in once(Ok(repo.clone())).chain(repo.worktrees_including_main()?) {
-        let tree = tree?;
-        if !tree.head()?.is_unborn() {
-            stack.push((tree.head_id()?.detach(), false));
-        }
-    }
+    stack.extend(heads);
     // On top, so all they reach is walked first: a commit a remote already
     // has is first met, and marked, from there.
     stack.extend(tracked);
