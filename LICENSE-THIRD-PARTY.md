@@ -1134,7 +1134,7 @@ Used by:
 - [cfg-if 1.0.5](https://github.com/rust-lang/cfg-if)
 - [filetime 0.2.29](https://github.com/alexcrichton/filetime)
 - [openssl-probe 0.1.6](https://github.com/alexcrichton/openssl-probe)
-- [openssl-sys 0.9.118](https://github.com/rust-openssl/rust-openssl)
+- [openssl-sys 0.9.119](https://github.com/rust-openssl/rust-openssl)
 - [socket2 0.6.5](https://github.com/rust-lang/socket2)
 
 ```text
