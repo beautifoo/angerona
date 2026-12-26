@@ -126,38 +126,52 @@ fn check_identity(outside: &Outside, problems: &mut String, notes: &mut String) 
 
 // The hook lines setup writes, and angerona where the hook line looks for it.
 // Returns where this shell finds angerona.
-fn check_hook(
+pub fn check_hook(
     machine: &details::Machine,
     problems: &mut String,
     notes: &mut String,
 ) -> Option<String> {
+    let file = |origin: &str| details::tilde(origin.strip_prefix("file:").unwrap_or(origin));
     // git itself says which command it runs, and from which file, for every
     // repo outside an includeIf's folders: from / no includeIf applies.
     let used = git_config_outside(&["--show-origin", "-z", "--get", "hook.angerona.command"])
         .filter(|o| o.status.success())
         .map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
-    // The event takes several values, and an empty one clears those before it.
-    let events = git_config_outside(&["--get-all", "hook.angerona.event"])
+    // The event takes several values, each with the file it is in here, and an
+    // empty one clears those before it.
+    let events = git_config_outside(&["--show-origin", "-z", "--get-all", "hook.angerona.event"])
         .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
         .unwrap_or_default();
-    let on_push = events
-        .lines()
-        .rev()
-        .take_while(|event| !event.is_empty())
-        .any(|event| event == "pre-push");
+    let mut cleared_in = None;
+    let mut on_push = false;
+    let mut fields = events.split('\0');
+    while let (Some(origin), Some(event)) = (fields.next(), fields.next()) {
+        if event.is_empty() {
+            cleared_in = Some(origin);
+            on_push = false;
+        }
+        on_push |= event == "pre-push";
+    }
     match used.as_deref().and_then(|out| out.split_once('\0')) {
         Some((origin, value)) if on_push => {
             if value.trim_end_matches('\0') != setup::hook_command() {
-                let file = origin.strip_prefix("file:").unwrap_or(origin);
                 *problems += &format!(
                     "hook.angerona.command in {} is not the line angerona setup writes, so a push may go unchecked; fix: remove it there, then angerona setup\n",
-                    details::tilde(file)
+                    file(origin)
                 );
             }
         }
-        _ => {
-            *problems += "the pre-push hook is missing (hook.angerona.command, hook.angerona.event); fix: angerona setup\n"
-        }
+        _ => match cleared_in {
+            Some(origin) => {
+                *problems += &format!(
+                    "hook.angerona.event is empty in {}, which clears pre-push, so git skips the hook; fix: remove that line there, then angerona setup\n",
+                    file(origin)
+                );
+            }
+            None => {
+                *problems += "the pre-push hook is missing (hook.angerona.command, hook.angerona.event); fix: angerona setup\n"
+            }
+        },
     }
     // Every file git may read, includeIf ones too.
     for (file, conditional) in &details::files_once(&machine.config_files) {

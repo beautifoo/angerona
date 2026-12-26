@@ -1899,6 +1899,42 @@ good_setup() {
 	has "problem: can't read $BATS_TEST_TMPDIR/work.gitconfig"
 }
 
+# An empty event clears those before it.
+@test "setup turns the hook on again after an empty event" {
+	only_git
+	good_setup
+	git config --global --add hook.angerona.event ''
+	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
+	[ "$status" -eq 1 ]
+	has "hook.angerona.event is empty in $GIT_CONFIG_GLOBAL, which clears pre-push, so git skips the hook; fix: remove that line there, then angerona setup"
+	lacks "hook is missing"
+	PATH=$BATS_TEST_TMPDIR/bin run "$AG" setup
+	[ "$status" -eq 0 ]
+	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
+	[ "$status" -eq 0 ]
+}
+
+@test "setup fails when an included file still clears the event" {
+	only_git
+	good_setup
+	printf '[hook "angerona"]\n\tevent =\n' >"$BATS_TEST_TMPDIR/later.gitconfig"
+	git config --global include.path "$BATS_TEST_TMPDIR/later.gitconfig"
+	PATH=$BATS_TEST_TMPDIR/bin run "$AG" setup
+	[ "$status" -eq 1 ]
+	has "problem: hook.angerona.event is empty in $BATS_TEST_TMPDIR/later.gitconfig, which clears pre-push"
+	: >"$BATS_TEST_TMPDIR/later.gitconfig"
+	PATH=$BATS_TEST_TMPDIR/bin run "$AG" setup
+	[ "$status" -eq 0 ]
+}
+
+@test "setup fails when a file switches the hook off" {
+	only_git
+	git config --global hook.angerona.enabled false
+	PATH=$BATS_TEST_TMPDIR/bin run "$AG" setup
+	[ "$status" -eq 1 ]
+	has "problem: hook.angerona.enabled is false in $GIT_CONFIG_GLOBAL"
+}
+
 # git runs nothing then, not even git --version, so any other line would be a
 # guess.
 @test "doctor shows only git's error for a global config git can't read" {

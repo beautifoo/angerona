@@ -1,4 +1,4 @@
-use crate::doctor;
+use crate::{details, doctor};
 use std::process::Command;
 
 // Git appends "$@" to a config hook's command, so the trailing f gets the
@@ -9,10 +9,11 @@ pub fn hook_command() -> String {
     "f() { if command -v angerona >/dev/null 2>&1; then angerona check-push \"$@\"; else echo 'angerona not found, push not checked: put it on the PATH git gives this hook' >&2; fi; }; f".to_string()
 }
 
-// Sets one global config key; git follows a symlinked config file.
+// Sets one global config key, in place of every value it has there; git
+// follows a symlinked config file.
 fn git_set(key: &str, value: &str) -> Result<(), String> {
     let out = Command::new("git")
-        .args(["config", "set", "--global", key, value])
+        .args(["config", "set", "--all", "--global", key, value])
         .output()
         .map_err(|e| format!("can't run git ({e})"))?;
     if out.status.success() {
@@ -23,7 +24,8 @@ fn git_set(key: &str, value: &str) -> Result<(), String> {
 }
 
 // Writes the pre-push hook into the global git config. Exits 1, writing
-// nothing, when git would never run the hook, or when it could not be written.
+// nothing, when git would never run the hook, or when it could not be written;
+// also when it is written and doctor still finds a problem with it.
 pub fn run() -> i32 {
     if let Some(problem) = doctor::broken_config() {
         eprintln!("angerona: {problem}");
@@ -44,5 +46,11 @@ pub fn run() -> i32 {
     println!(
         "angerona: set hook.angerona.event and hook.angerona.command in your global git config"
     );
-    0
+    // Another line or file may still switch the hook off.
+    let mut problems = String::new();
+    doctor::check_hook(&details::machine(), &mut problems, &mut String::new());
+    for line in problems.lines() {
+        eprintln!("angerona: problem: {line}");
+    }
+    i32::from(!problems.is_empty())
 }
