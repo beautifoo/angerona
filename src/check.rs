@@ -213,7 +213,7 @@ pub fn tag_findings(
 // A blob, read whole, or a tree: every file under it, by name and content,
 // since the push sends them all. A gitlink is a commit in another repo, so it
 // is skipped. Any other object gives nothing.
-fn blob_findings(
+pub fn blob_findings(
     repo: &gix::Repository,
     id: ObjectId,
     m: &Matcher,

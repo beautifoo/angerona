@@ -1,5 +1,5 @@
 use crate::{
-    check::{Finding, IN_REF, commit_findings, item_findings, tag_findings},
+    check::{Finding, IN_REF, blob_findings, commit_findings, item_findings, tag_findings},
     details::tilde,
     matcher::{Kind as HitKind, Matcher},
     push::{made_at, parents, read},
@@ -58,9 +58,10 @@ fn refs_and_head(tree: &gix::Repository) -> Result<(Vec<Ref>, Option<ObjectId>),
     Ok((refs, head))
 }
 
-// Every ref name, then every commit and tag reachable from any ref, each
-// once, newest first, as unpublished, but a commit a remote already has gets
-// the hint for that; then each file of HEAD, whole.
+// Every ref name, and each blob or tree a ref names itself; then every commit
+// and tag reachable from any ref, each once, newest first, as unpublished, but
+// a commit a remote already has gets the hint for that; then each file of
+// HEAD, whole.
 fn findings(
     repo: &gix::Repository,
     m: &Matcher,
@@ -129,6 +130,7 @@ fn findings(
     // On top, so all they reach is walked first: a commit a remote already
     // has is first met, and marked, from there.
     stack.extend(tracked);
+    let named: HashSet<ObjectId> = refs.iter().filter_map(|(_, id)| *id).collect();
     // Each commit's and tag's findings, with the date git log sorts by.
     let mut dated = Vec::new();
     let mut seen = HashSet::new();
@@ -170,7 +172,14 @@ fn findings(
                     pushed,
                 ));
             }
-            _ => {}
+            // One that only a tag object names is read with that tag.
+            Kind::Blob | Kind::Tree => {
+                if named.contains(&id) {
+                    let mut found = blob_findings(repo, id, m)?;
+                    found.iter_mut().for_each(|f| f.hint = SCAN_TAG);
+                    history.extend(found);
+                }
+            }
         }
     }
     // Newest first, as git log lists them; equal dates keep the walk's order.
