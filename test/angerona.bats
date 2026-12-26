@@ -1618,6 +1618,36 @@ side_branch() {
 	has "refs/remotes/origin/main is a symlink, which angerona can't read as a ref, refusing to push"
 }
 
+# A repo whose graft gives main a parent that holds my home path. git push
+# sends that commit too, and gix sees only main's own parents.
+grafted_repo() {
+	side_branch
+	echo "$(git rev-parse main) $(git rev-parse side)" >.git/info/grafts
+	git branch -qD side
+}
+
+@test "scan refuses a repo with grafts" {
+	grafted_repo
+	run "$AG" scan
+	[ "$status" -eq 1 ]
+	has "this repo has grafts, which gix ignores"
+}
+
+@test "scan refuses a repo whose grafts GIT_GRAFT_FILE names" {
+	grafted_repo
+	mv .git/info/grafts "$BATS_TEST_TMPDIR/grafts"
+	GIT_GRAFT_FILE=$BATS_TEST_TMPDIR/grafts run "$AG" scan
+	[ "$status" -eq 1 ]
+	has "this repo has grafts, which gix ignores"
+}
+
+@test "a push from a repo with grafts is refused" {
+	grafted_repo
+	run git push origin main
+	[ "$status" -eq 1 ]
+	has "this repo has grafts, which gix ignores, refusing to push"
+}
+
 # Nothing the hook reads, but it opens a repo by scan's rule. The file beside
 # the worktree, such as Finder's .DS_Store, is none.
 @test "a push is refused when only another worktree's ref is a symlink" {

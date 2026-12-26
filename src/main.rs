@@ -45,9 +45,6 @@ fn check_push(remote: &str, url: &str) -> i32 {
     // SAFETY: nothing else runs yet, so no thread reads the environment.
     unsafe { env::set_var("GIT_NO_LAZY_FETCH", "1") };
     let repo = repo::open(Path::new(".")).unwrap_or_else(|e| fail(&e.to_string()));
-    if repo.common_dir().join("info/grafts").exists() || env::var_os("GIT_GRAFT_FILE").is_some() {
-        fail("this repo has grafts, which gix ignores");
-    }
     let target = push::resolve(&repo, remote, url, ask_if_public);
     let (m, v) = matcher_and_verdict(Mode::Push {
         public: target.public,

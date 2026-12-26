@@ -183,6 +183,9 @@ pub fn open(dir: &Path) -> Result<gix::Repository, Box<dyn Error>> {
         ..Config::all()
     };
     let repo = open_at(&start(dir)?, config)?;
+    if repo.common_dir().join("info/grafts").exists() || env::var_os("GIT_GRAFT_FILE").is_some() {
+        return Err("this repo has grafts, which gix ignores".into());
+    }
     if reftable(&repo) {
         return Err(REFTABLE.into());
     }

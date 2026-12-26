@@ -224,6 +224,8 @@ Exit 0 means nothing found, 1 means findings or an error.
 - A repo with a symlink below `.git/refs` or the refs of any worktree, such as
   one made with `core.preferSymlinkRefs`: angerona can't read that ref, so the
   hook refuses its pushes and `scan` stops.
+- A repo with grafts (`.git/info/grafts` or `GIT_GRAFT_FILE`): angerona would
+  miss the commits they add, so the hook refuses its pushes and `scan` stops.
 
 ## Tests
 

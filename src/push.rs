@@ -296,8 +296,8 @@ fn peeled(repo: &gix::Repository, mut id: ObjectId) -> Result<ObjectId, Box<dyn 
 
 // The commits reachable from the pushed shas and not from what the remote
 // holds, as `git rev-list <tips> ^<held>` lists them, and every tag object on
-// the way, even one whose commit the remote holds. gix ignores grafts, so a
-// repo with them must be refused before this.
+// the way, even one whose commit the remote holds. gix ignores grafts, so
+// repo::open refuses a repo with them.
 pub fn outgoing(
     repo: &gix::Repository,
     refs: &[RefLine],
