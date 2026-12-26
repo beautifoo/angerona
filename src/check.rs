@@ -245,7 +245,7 @@ pub fn push_findings(
             found.push(Finding::new(
                 format!("ref {}", r.remote_ref),
                 &h,
-                Fix::Branch,
+                Fix::of_ref(&r.remote_ref),
             ));
         }
     }

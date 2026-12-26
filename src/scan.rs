@@ -103,7 +103,7 @@ fn findings(
             (Some(b), _) if remote_branches.contains(b) => Some(Fix::PushedBranch),
             (_, Some(b)) if local.contains(b.as_str()) => None,
             (_, Some(_)) => Some(Fix::PushedBranch),
-            _ => Some(Fix::Branch),
+            _ => Some(Fix::of_ref(name)),
         };
         if let Some(fix) = fix {
             // A remote-tracking name is checked as the branch name it holds.

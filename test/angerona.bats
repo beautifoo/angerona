@@ -627,6 +627,23 @@ merge_tag() {
 	has "d/b.txt:1"
 }
 
+# The fix, followed as printed, sends the tag and makes no branch.
+@test "a tag named after my login gets the fix for a tag's name" {
+	repo
+	commit a.txt hello
+	git push -q origin main
+	git tag -a jdoe/v1 -m release
+	run git push origin jdoe/v1
+	[ "$status" -eq 1 ]
+	has "ref refs/tags/jdoe/v1  login jdoe"
+	has "fix: make the tag again under another name: git tag -a <new> '<name>^{}' && git tag -d <name>"
+	lacks "refs/heads/"
+	git tag -a v1 -m release 'jdoe/v1^{}' && git tag -d jdoe/v1
+	run git push origin v1
+	[ "$status" -eq 0 ]
+	[ "$(git ls-remote --refs origin | cut -f2)" = $'refs/heads/main\nrefs/tags/v1' ]
+}
+
 # There is no commit to amend: only the tag names the file.
 @test "a file that a tag names gets the fix for a tag" {
 	repo
@@ -1359,6 +1376,17 @@ HOOK='f() { if command -v angerona >/dev/null 2>&1; then angerona check-push "$@
 	has "push under another name"
 	lacks "filter-repo"
 	lacks "git fetch --all"
+}
+
+@test "scan gives a login-named tag the fix for a tag's name" {
+	repo
+	commit a.txt hello
+	git tag jdoe/v1
+	run "$AG" scan
+	has "ref refs/tags/jdoe/v1  login jdoe"
+	has "fix: make the tag again under another name"
+	lacks "refs/heads/"
+	lacks "filter-repo"
 }
 
 @test "scan says a remote already has a login-named branch, once" {

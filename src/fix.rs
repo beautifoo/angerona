@@ -10,6 +10,7 @@ pub enum Fix {
     Message,
     Header,
     Tag,
+    TagName,
     Branch,
     // The rest are scan's own. A file of HEAD, whole.
     Current,
@@ -22,12 +23,22 @@ pub enum Fix {
 }
 
 impl Fix {
+    // The fix for a detail in the full name of a ref no remote is known to have.
+    pub fn of_ref(name: &str) -> Fix {
+        if name.starts_with("refs/tags/") {
+            Fix::TagName
+        } else {
+            Fix::Branch
+        }
+    }
+
     // Whether it rewrites commits, so git filter-repo helps when there are many.
     // No `_` arm: a new fix has to choose.
     pub fn rewrites_history(self) -> bool {
         match self {
             Fix::File | Fix::Author | Fix::Committer | Fix::Message | Fix::Header => true,
             Fix::Tag
+            | Fix::TagName
             | Fix::Branch
             | Fix::Current
             | Fix::ScannedTag
@@ -53,6 +64,11 @@ impl fmt::Display for Fix {
             }
             Fix::Tag => {
                 "re-create the tag, with the right user.email set: git tag -d <name> && git tag -a <name> <commit>"
+            }
+            // ^{} is what the tag names in the end: a tag made on an annotated
+            // tag itself would send that one too, with its old name.
+            Fix::TagName => {
+                "make the tag again under another name: git tag -a <new> '<name>^{}' && git tag -d <name> (no -a for a lightweight tag); if a remote has it, delete it there too: git push <remote> :refs/tags/<name>"
             }
             Fix::Branch => "push under another name: git push <remote> HEAD:refs/heads/<name>",
             Fix::Current => "edit the file and commit",
