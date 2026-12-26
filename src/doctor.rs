@@ -149,8 +149,10 @@ pub fn check_hook(
         if event.is_empty() {
             cleared_in = Some(origin);
             on_push = false;
+        } else if event == "pre-push" {
+            cleared_in = None;
+            on_push = true;
         }
-        on_push |= event == "pre-push";
     }
     match used.as_deref().and_then(|out| out.split_once('\0')) {
         Some((origin, value)) if on_push => {

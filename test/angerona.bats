@@ -1914,6 +1914,16 @@ good_setup() {
 	[ "$status" -eq 0 ]
 }
 
+@test "doctor doesn't blame an empty event that a later pre-push follows" {
+	only_git
+	git config --global hook.angerona.event ''
+	git config --global --add hook.angerona.event pre-push
+	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
+	[ "$status" -eq 1 ]
+	has "the pre-push hook is missing"
+	lacks "clears pre-push"
+}
+
 @test "setup fails when an included file still clears the event" {
 	only_git
 	good_setup
