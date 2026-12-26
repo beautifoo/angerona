@@ -1,6 +1,6 @@
 use crate::{
     added::commit_items,
-    identity,
+    identity::{self, Field},
     matcher::{Hit, Kind as HitKind, Matcher},
     push::{Outgoing, RefLine, read},
     text::{Item, Label, blob_item, name_item},
@@ -34,7 +34,7 @@ pub struct Finding {
     pub hint: &'static str,
     pub kind: HitKind,
     pub address: Option<String>,
-    pub ident: Option<(Kind, String, String)>,
+    pub ident: Option<(Kind, String, Field)>,
     pub name: Option<String>,
     pub unpublished: bool,
     pub named: bool,
@@ -93,34 +93,26 @@ fn object_findings(raw: &[u8], id: ObjectId, m: &Matcher) -> Vec<Finding> {
     let kind = if is_tag { Kind::Tag } else { Kind::Commit };
     let hash = id.to_hex_with_len(7).to_string();
     let object = format!("{kind} {hash}");
-    let ident_hint = |field: &str| {
-        if is_tag {
-            IN_TAG
-        } else if field == "author" {
-            IN_AUTHOR
-        } else {
-            IN_COMMITTER
-        }
-    };
-    let in_field = |item: &Item, field: &str, hint| {
-        let ident = Some((kind, hash.clone(), field.to_string()));
-        item_findings(m, &object, item, hint)
-            .into_iter()
-            .map(move |f| Finding {
-                ident: ident.clone(),
-                ..f
-            })
+    let ident_hint = |field: Field| match field {
+        _ if is_tag => IN_TAG,
+        Field::Author => IN_AUTHOR,
+        Field::Committer | Field::Tagger => IN_COMMITTER,
+        Field::MergedTagger => IN_HEADER,
     };
     let o = identity::read(raw);
     let mut found = Vec::new();
     for i in &o.idents {
         // A merged tag's tagger line is in the header item below.
-        if i.field != "mergetag tagger" {
+        if i.field != Field::MergedTagger {
             let item = Item {
-                label: Label::Plain(i.field.clone()),
+                label: Label::Plain(i.field.to_string()),
                 bytes: i.raw.clone().into_bytes(),
             };
-            found.extend(in_field(&item, &i.field, ident_hint(&i.field)));
+            let hits = item_findings(m, &object, &item, ident_hint(i.field));
+            found.extend(hits.into_iter().map(|f| Finding {
+                ident: Some((kind, hash.clone(), i.field)),
+                ..f
+            }));
         }
     }
     let header = Item {
@@ -139,14 +131,10 @@ fn object_findings(raw: &[u8], id: ObjectId, m: &Matcher) -> Vec<Finding> {
         found.push(Finding {
             at: format!("{object} {}", i.field),
             what: format!("email {}", i.email),
-            hint: if i.field == "mergetag tagger" {
-                IN_HEADER
-            } else {
-                ident_hint(&i.field)
-            },
+            hint: ident_hint(i.field),
             kind: HitKind::Email,
             address: Some(i.email.clone()),
-            ident: Some((kind, hash.clone(), i.field.clone())),
+            ident: Some((kind, hash.clone(), i.field)),
             name: i
                 .raw
                 .rsplit_once('<')

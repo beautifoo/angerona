@@ -1,6 +1,7 @@
 use crate::{
     check::{Finding, IN_REF, blob_findings, commit_findings, item_findings, tag_findings},
     details::tilde,
+    identity::Field,
     matcher::{Kind as HitKind, Matcher},
     push::{made_at, parents, read},
     repo,
@@ -220,9 +221,9 @@ struct Group {
     email: String,
     mine: bool,
     // Per field and object kind: how many, and how many of them are pushed.
-    fields: Vec<(String, Kind, usize, usize)>,
+    fields: Vec<(Field, Kind, usize, usize)>,
     // Each (field, object) counted, so two hits in one field count once.
-    counted: HashSet<(String, String)>,
+    counted: HashSet<(Field, String)>,
     first: String,
     last: String,
     hints: Vec<&'static str>,
@@ -262,7 +263,7 @@ fn group(all: Vec<Finding>, v: &Verdict) -> (Vec<Finding>, Vec<Group>) {
         };
         let g = &mut groups[i];
         let pushed = usize::from(f.hint == PUSHED);
-        let new = usize::from(g.counted.insert((field.clone(), hash.clone())));
+        let new = usize::from(g.counted.insert((field, hash.clone())));
         match g
             .fields
             .iter_mut()

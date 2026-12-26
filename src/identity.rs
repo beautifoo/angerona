@@ -1,5 +1,28 @@
+use std::fmt;
+
+// The header field that names someone, printed as git spells it. A merged
+// tag's tagger is in the commit's mergetag header.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Field {
+    Author,
+    Committer,
+    Tagger,
+    MergedTagger,
+}
+
+impl fmt::Display for Field {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(match self {
+            Field::Author => "author",
+            Field::Committer => "committer",
+            Field::Tagger => "tagger",
+            Field::MergedTagger => "mergetag tagger",
+        })
+    }
+}
+
 pub struct Ident {
-    pub field: String,
+    pub field: Field,
     pub email: String,
     pub raw: String,
 }
@@ -22,11 +45,11 @@ const SIGNATURE_STARTS: [&[u8]; 4] = [
 ];
 
 // "Name <email>" as written: the email is what sits in the last <>.
-fn ident(field: &str, raw: &str) -> Option<Ident> {
+fn ident(field: Field, raw: &str) -> Option<Ident> {
     let end = raw.rfind('>')?;
     let start = raw[..end].rfind('<')?;
     Some(Ident {
-        field: field.to_string(),
+        field,
         email: raw[start + 1..end].to_string(),
         raw: raw[..=end].to_string(),
     })
@@ -113,7 +136,7 @@ pub fn read(raw: &[u8]) -> Object {
                 let (tag_headers, tag_message) = split(&tag);
                 idents.extend(lines(tag_headers).filter_map(|l| {
                     ident(
-                        "mergetag tagger",
+                        Field::MergedTagger,
                         String::from_utf8_lossy(l).strip_prefix("tagger ")?,
                     )
                 }));
@@ -121,10 +144,10 @@ pub fn read(raw: &[u8]) -> Object {
                 header.extend(unsigned(tag_message));
             }
             _ => {
-                let named = ["author", "committer", "tagger"]
-                    .contains(&name)
-                    .then(|| ident(name, value))
-                    .flatten();
+                let named = [Field::Author, Field::Committer, Field::Tagger]
+                    .into_iter()
+                    .find(|f| f.to_string() == name)
+                    .and_then(|f| ident(f, value));
                 // A line with no <email> to read stays in the header.
                 let kept = if named.is_some() { more } else { field };
                 header.extend(kept.iter().copied().flatten());
@@ -147,10 +170,10 @@ pub fn read(raw: &[u8]) -> Object {
 mod tests {
     use super::*;
 
-    fn fields(o: &Object) -> Vec<(&str, &str)> {
+    fn fields(o: &Object) -> Vec<(Field, &str)> {
         o.idents
             .iter()
-            .map(|i| (i.field.as_str(), i.email.as_str()))
+            .map(|i| (i.field, i.email.as_str()))
             .collect()
     }
 
@@ -159,7 +182,10 @@ mod tests {
         let commit = b"tree 0\nauthor A <a@x.example> 1 +0000\ncommitter C <c@x.example> 1 +0000\n\nfix\n\nCo-authored-by: B <b@x.example>\ncommitter: D <d@x.example>\n";
         assert_eq!(
             fields(&read(commit)),
-            [("author", "a@x.example"), ("committer", "c@x.example")]
+            [
+                (Field::Author, "a@x.example"),
+                (Field::Committer, "c@x.example")
+            ]
         );
     }
 
@@ -170,8 +196,8 @@ mod tests {
         assert_eq!(
             fields(&read(commit)),
             [
-                ("mergetag tagger", "w@x.example"),
-                ("committer", "c@x.example")
+                (Field::MergedTagger, "w@x.example"),
+                (Field::Committer, "c@x.example")
             ]
         );
     }
@@ -180,7 +206,10 @@ mod tests {
     #[test]
     fn a_line_of_a_merged_tags_message_is_no_header_field() {
         let commit = b"tree 0\nmergetag object 1\n type commit\n tag v1\n tagger W <w@x.example> 1 +0000\n \n tagger M <m@x.example>\n\nmerge\n";
-        assert_eq!(fields(&read(commit)), [("mergetag tagger", "w@x.example")]);
+        assert_eq!(
+            fields(&read(commit)),
+            [(Field::MergedTagger, "w@x.example")]
+        );
     }
 
     #[test]

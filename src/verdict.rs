@@ -1,6 +1,7 @@
 use crate::{
     check::Finding,
     details::{is_address, is_noreply},
+    identity::Field,
     matcher::Kind,
 };
 
@@ -114,13 +115,13 @@ impl Verdict {
         if self.repo_own.as_deref() == Some(&address.to_lowercase()) {
             return false;
         }
-        let field = f.ident.as_ref().map(|(_, _, field)| field.as_str());
+        let field = f.ident.as_ref().map(|(_, _, field)| *field);
         let your_name = f.named
             && f.name
                 .as_ref()
                 .is_some_and(|n| self.facts.names.contains(&n.trim().to_lowercase()));
-        let counts =
-            (f.unpublished && !matches!(field, Some("author" | "mergetag tagger"))) || your_name;
+        let counts = (f.unpublished && !matches!(field, Some(Field::Author | Field::MergedTagger)))
+            || your_name;
         if f.named && (!counts || address.is_empty() || is_noreply(address) || self.yours(address))
         {
             return false;
@@ -172,9 +173,9 @@ mod tests {
         }
     }
 
-    fn named(field: &str, address: &str, unpublished: bool) -> Finding {
+    fn named(field: Field, address: &str, unpublished: bool) -> Finding {
         Finding {
-            ident: Some((gix::objs::Kind::Commit, "0".to_string(), field.to_string())),
+            ident: Some((gix::objs::Kind::Commit, "0".to_string(), field)),
             unpublished,
             named: true,
             ..hit(Kind::Email, address)
@@ -243,33 +244,33 @@ mod tests {
     fn the_repo_own_email_is_never_kept_by_any_rule() {
         let found = [
             hit(Kind::Login, "Me@Work.Example"),
-            named("committer", "me@work.example", true),
+            named(Field::Committer, "me@work.example", true),
         ];
         assert_eq!(found.map(|f| in_every_mode(&f)), [[false; 4]; 2]);
     }
 
     #[test]
     fn a_stranger_committer_of_unpublished_is_kept_on_a_public_push() {
-        let f = named("committer", "bob@corp.example", true);
+        let f = named(Field::Committer, "bob@corp.example", true);
         assert_eq!(in_every_mode(&f), [true, false, false, true]);
     }
 
     // A push to a fork sends upstream's published commits and tags again.
     #[test]
     fn a_stranger_committer_of_published_is_never_kept() {
-        let f = named("committer", "bob@corp.example", false);
+        let f = named(Field::Committer, "bob@corp.example", false);
         assert_eq!(in_every_mode(&f), [false; 4]);
     }
 
     #[test]
     fn a_stranger_tagger_of_published_is_never_kept() {
-        let f = named("tagger", "bob@corp.example", false);
+        let f = named(Field::Tagger, "bob@corp.example", false);
         assert_eq!(in_every_mode(&f), [false; 4]);
     }
 
     #[test]
     fn a_stranger_tagger_of_unpublished_is_kept_on_a_public_push() {
-        let f = named("tagger", "bob@corp.example", true);
+        let f = named(Field::Tagger, "bob@corp.example", true);
         assert_eq!(in_every_mode(&f), [true, false, false, true]);
     }
 
@@ -278,7 +279,7 @@ mod tests {
     fn an_unknown_tagger_email_under_your_name_is_kept_but_on_a_private_push() {
         let f = Finding {
             name: Some(" Jane DOE ".to_string()),
-            ..named("tagger", "me@old.example", false)
+            ..named(Field::Tagger, "me@old.example", false)
         };
         assert_eq!(in_every_mode(&f), [true, false, true, true]);
     }
@@ -288,7 +289,7 @@ mod tests {
     fn an_unknown_committer_email_under_your_name_is_kept_but_on_a_private_push() {
         let f = Finding {
             name: Some("Jane Doe".to_string()),
-            ..named("committer", "me@old.example", false)
+            ..named(Field::Committer, "me@old.example", false)
         };
         assert_eq!(in_every_mode(&f), [true, false, true, true]);
     }
@@ -298,7 +299,7 @@ mod tests {
     fn a_strangers_merged_tag_is_never_kept() {
         let f = Finding {
             name: Some("Bob".to_string()),
-            ..named("mergetag tagger", "bob@corp.example", true)
+            ..named(Field::MergedTagger, "bob@corp.example", true)
         };
         assert_eq!(in_every_mode(&f), [false; 4]);
     }
@@ -307,7 +308,7 @@ mod tests {
     fn your_merged_tag_under_an_unknown_email_is_kept_but_on_a_private_push() {
         let f = Finding {
             name: Some("Jane Doe".to_string()),
-            ..named("mergetag tagger", "me@old.example", false)
+            ..named(Field::MergedTagger, "me@old.example", false)
         };
         assert_eq!(in_every_mode(&f), [true, false, true, true]);
     }
@@ -317,7 +318,7 @@ mod tests {
     fn a_strangers_author_is_never_kept() {
         let f = Finding {
             name: Some("Bob".to_string()),
-            ..named("author", "bob@corp.example", true)
+            ..named(Field::Author, "bob@corp.example", true)
         };
         assert_eq!(in_every_mode(&f), [false; 4]);
     }
@@ -327,7 +328,7 @@ mod tests {
     fn an_unknown_author_email_under_your_name_is_kept_but_on_a_private_push() {
         let f = Finding {
             name: Some("Jane Doe".to_string()),
-            ..named("author", "me@old.example", false)
+            ..named(Field::Author, "me@old.example", false)
         };
         assert_eq!(in_every_mode(&f), [true, false, true, true]);
     }
@@ -335,8 +336,8 @@ mod tests {
     #[test]
     fn a_named_noreply_or_own_address_is_never_kept() {
         let found = [
-            named("committer", "1+bob@users.noreply.github.com", true),
-            named("committer", "Me@Home.Example", true),
+            named(Field::Committer, "1+bob@users.noreply.github.com", true),
+            named(Field::Committer, "Me@Home.Example", true),
         ];
         assert_eq!(found.map(|f| in_every_mode(&f)), [[false; 4]; 2]);
     }
@@ -344,19 +345,19 @@ mod tests {
     // Your own old machine, whatever the case of your login.
     #[test]
     fn a_scan_keeps_an_address_guessed_from_your_login() {
-        let f = named("committer", "jdoe@old-mac.local", true);
+        let f = named(Field::Committer, "jdoe@old-mac.local", true);
         assert_eq!(in_every_mode(&f), [true, false, true, true]);
     }
 
     #[test]
     fn a_scan_skips_a_colleague_guessed_address() {
-        let f = named("committer", "pat@pats-laptop.local", true);
+        let f = named(Field::Committer, "pat@pats-laptop.local", true);
         assert_eq!(in_every_mode(&f), [true, false, false, true]);
     }
 
     #[test]
     fn an_empty_address_is_never_kept() {
-        let f = named("committer", "", true);
+        let f = named(Field::Committer, "", true);
         assert_eq!(in_every_mode(&f), [false; 4]);
     }
 
