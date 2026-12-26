@@ -732,6 +732,19 @@ merge_tag() {
 	has "a.txt:1  home path /Users/jdoe"
 }
 
+# A forge lists what a public repo has, so only what is new to it is checked.
+@test "a public push checks only what the forge doesn't list" {
+	repo
+	commit a.txt /Users/jdoe/x
+	listed=$(git rev-parse HEAD)
+	commit a.txt hello
+	run git push origin main
+	[ "$status" -eq 1 ]
+	ANGERONA_TEST_VISIBILITY=public:$listed run git push origin main
+	[ "$status" -eq 0 ]
+	lacks "scanning the whole history"
+}
+
 @test "a private push asks the remote nothing" {
 	repo
 	commit a.txt /Users/jdoe/x

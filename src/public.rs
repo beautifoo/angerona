@@ -254,9 +254,13 @@ fn timed_out(status: u32, content_type: &str) -> Answer {
     }
 }
 
-// The four answers a test can ask for.
+// The answers a test can ask for; public:<id> lists one commit the forge has.
 #[cfg(any(debug_assertions, test))]
 fn forced(value: &str) -> Option<Visibility> {
+    if let Some(id) = value.strip_prefix("public:") {
+        let id = ObjectId::from_hex(id.as_bytes()).ok()?;
+        return Some(Visibility::Public(vec![id]));
+    }
     match value {
         "public" => Some(Visibility::Public(Vec::new())),
         "private" => Some(Visibility::Private),
