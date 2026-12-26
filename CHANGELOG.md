@@ -1,5 +1,58 @@
 # Changelog
 
+## v0.1.4
+
+The pre-push hook and `angerona scan`:
+
+- `author.email` and `committer.email` in your git config count as
+  yours, and `author.name` and `committer.name` as your names. Before,
+  an address set only there went out in a public push.
+- A git config file that angerona can't read stops a scan and a push to
+  a public repo, and the message names the file. Before, an email set
+  only in that file went out. An include path that starts with `~user/`
+  is now followed.
+- They check the name inside a tag object. Before, a tag made under a
+  name with your login passed when you pushed it under another name.
+- They find a home path, login or email in a signed tag that a merge
+  commit holds, also after a signature that has no end line.
+- A line of a message such as `committer: Bob <bob@corp.example>` no
+  longer counts as the commit's committer. It blocked the push, and the
+  fix did not help.
+- For a tag named after you, the fix makes the tag again under another
+  name. Before, it made a branch and left the tag as it was.
+
+The pre-push hook:
+
+- It also refuses a push when another worktree has a symlinked ref, as
+  `scan` does.
+- For a file or folder that a tag names, the fix makes the tag again.
+- It lists tags and commits together, newest first, as `scan` does.
+
+`angerona scan`:
+
+- It reads a file or folder that a tag or another ref names without a
+  commit. Before, it reported a clean repo.
+- It refuses a repo with grafts, as the hook does. Before, it reported
+  a clean repo and skipped commits that a push would send.
+
+`angerona setup`:
+
+- After it writes the hook, it checks that git will run it. When a line
+  or another config file still switches the hook off, it names the file
+  and exits 1. Before, it reported success.
+- It replaces all old values of its two keys. Before, it failed when a
+  key had more than one.
+
+`angerona doctor`:
+
+- When git can't read its own config, it prints git's error and stops.
+  Before, it told you to install a newer git. `angerona setup` prints
+  the error too.
+- It names each git config file that angerona can't read.
+- It names the file with an empty `hook.angerona.event`, which switches
+  the hook off.
+- It reports a real address in `author.email` or `committer.email`.
+
 ## v0.1.3
 
 The pre-push hook and `angerona scan`:
