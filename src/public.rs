@@ -1,8 +1,10 @@
 use std::{
+    fmt,
     process::{Command, Stdio},
     time::Duration,
 };
 
+use crate::details::{tilde, tilde_within};
 use curl::easy::{Easy, NetRc};
 use gix::{ObjectId, url::Scheme};
 
@@ -29,6 +31,42 @@ pub enum Answer {
     Other,
 }
 
+// A remote's URL as git gives it to the hook. Printed, it shows no user or
+// password, and the home folder as ~ where a path starts with it.
+pub struct RemoteUrl(String);
+
+impl RemoteUrl {
+    pub fn new(url: &str) -> Self {
+        Self(url.to_string())
+    }
+
+    // To connect with, never to print.
+    pub fn with_credentials(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for RemoteUrl {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        let shown = without_credentials(&self.0);
+        // git ignores the host of a file:// URL, so its path starts at the
+        // slash.
+        match shown.strip_prefix("file://") {
+            Some(rest) => {
+                let (host, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
+                write!(f, "file://{host}{}", tilde(path))
+            }
+            None => f.write_str(&tilde_within(&shown)),
+        }
+    }
+}
+
+impl fmt::Debug for RemoteUrl {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        fmt::Display::fmt(self, f)
+    }
+}
+
 // A path or file:// URL cannot be public, and has no host to ask.
 pub fn is_local(url: &str) -> bool {
     if url.starts_with("file://") {
@@ -48,7 +86,7 @@ pub fn is_local(url: &str) -> bool {
 // loses everything up to the last @ before its path. An scp URL's host ends
 // at the first colon outside brackets, before any slash, and a user ends at
 // the last @ before that.
-pub fn without_credentials(url: &str) -> String {
+fn without_credentials(url: &str) -> String {
     // git's <helper>::<address> remote: a scheme-like name, then ::.
     if let Some((name, address)) = url.split_once("::")
         && name.starts_with(|c: char| c.is_ascii_alphabetic())
@@ -272,7 +310,7 @@ fn forced(value: &str) -> Option<Visibility> {
 
 // Debug builds let the tests say what a remote is, so bats can push to
 // local bare repos as if they were public.
-pub fn probe(url: &str) -> Visibility {
+pub fn probe(RemoteUrl(url): &RemoteUrl) -> Visibility {
     #[cfg(debug_assertions)]
     if let Some(v) = std::env::var("ANGERONA_TEST_VISIBILITY")
         .ok()
@@ -297,6 +335,15 @@ mod tests {
     const B: &str = "2222222222222222222222222222222222222222";
     const C: &str = "3333333333333333333333333333333333333333";
     const ADVERT: &str = ADVERTISEMENT;
+
+    #[test]
+    fn a_printed_remote_url_hides_its_credentials() {
+        let url = RemoteUrl::new("https://me:secret@example.invalid/r.git");
+        assert_eq!(
+            format!("{url} {url:?}"),
+            "https://example.invalid/r.git https://example.invalid/r.git"
+        );
+    }
 
     #[test]
     fn hides_the_credentials_of_a_url_gix_cannot_read() {
@@ -578,7 +625,7 @@ mod tests {
     #[test]
     #[ignore]
     fn network_public() {
-        let v = probe("https://github.com/rust-lang/rust.git");
+        let v = probe(&RemoteUrl::new("https://github.com/rust-lang/rust.git"));
         assert!(matches!(v, Visibility::Public(ids) if !ids.is_empty()));
     }
 
@@ -586,7 +633,9 @@ mod tests {
     #[ignore]
     fn network_private() {
         assert_eq!(
-            probe("https://github.com/beautifoo/no-such-repo-angerona.git"),
+            probe(&RemoteUrl::new(
+                "https://github.com/beautifoo/no-such-repo-angerona.git"
+            )),
             Visibility::Private
         );
     }

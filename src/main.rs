@@ -14,6 +14,7 @@ mod text;
 mod tty;
 mod verdict;
 
+use public::RemoteUrl;
 use std::{
     env,
     io::{self, Read},
@@ -29,7 +30,7 @@ fn fail(reason: &str) -> ! {
 
 // The pre-push hook: exits 0 when the push may go, 1 after listing what in it
 // names you. Any error reading the repo or the push refuses it.
-fn check_push(remote: &str, url: &str) -> i32 {
+fn check_push(remote: &str, url: &RemoteUrl) -> i32 {
     let mut lines = Vec::new();
     if io::stdin().read_to_end(&mut lines).is_err() {
         fail("can't read the refs to push");
@@ -104,11 +105,9 @@ fn matcher_and_verdict(mode: Mode) -> Result<(matcher::Matcher, Verdict), String
 }
 
 // A URL that can never be probed is asked about on every push, and nothing
-// is saved. A failure to ask is checked as public. The URL is shown as the
-// note shows it: without its user and password, its home folder as ~.
-fn ask_if_public(url: &str) -> bool {
-    let shown = push::shown_remote(url);
-    tty::ask(&format!("Treat {shown} as public? [Y/n]"), true).unwrap_or(true)
+// is saved. A failure to ask is checked as public.
+fn ask_if_public(url: &RemoteUrl) -> bool {
+    tty::ask(&format!("Treat {url} as public? [Y/n]"), true).unwrap_or(true)
 }
 
 // angerona scan: run by hand in a repo before it goes public.
@@ -137,7 +136,7 @@ fn main() {
     let args = args.unwrap_or_default();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     match args.as_slice() {
-        ["check-push", remote, url] => exit(check_push(remote, url)),
+        ["check-push", remote, url] => exit(check_push(remote, &RemoteUrl::new(url))),
         ["doctor"] => exit(doctor::run()),
         ["scan"] => exit(scan(false)),
         ["scan", "--all-emails"] => exit(scan(true)),

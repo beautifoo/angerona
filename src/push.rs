@@ -1,7 +1,4 @@
-use crate::{
-    details::{tilde, tilde_within},
-    public::{self, Visibility, without_credentials},
-};
+use crate::public::{self, RemoteUrl, Visibility};
 use gix::{
     ObjectId,
     objs::{CommitRefIter, Kind, TagRefIter},
@@ -59,20 +56,6 @@ pub struct Remote {
     pub held: Vec<ObjectId>,
 }
 
-// A remote as angerona shows it: without its user and password, and with the
-// home folder as ~ where a path starts with it. git ignores the host of a
-// file:// URL, so its path starts at the slash.
-pub fn shown_remote(url: &str) -> String {
-    let shown = without_credentials(url);
-    match shown.strip_prefix("file://") {
-        Some(rest) => {
-            let (host, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
-            format!("file://{host}{}", tilde(path))
-        }
-        None => tilde_within(&shown),
-    }
-}
-
 // A URL that can't be probed is asked about; a failure to ask, or to probe,
 // is checked as public. A private one is still checked for the home path,
 // login and machine name, which mean nothing off this machine; emails only
@@ -80,8 +63,8 @@ pub fn shown_remote(url: &str) -> String {
 pub fn resolve(
     repo: &gix::Repository,
     remote: &str,
-    url: &str,
-    ask: impl FnOnce(&str) -> bool,
+    url: &RemoteUrl,
+    ask: impl FnOnce(&RemoteUrl) -> bool,
 ) -> Remote {
     let (public, advert) = match public::probe(url) {
         Visibility::Private => (false, None),
@@ -103,7 +86,7 @@ pub fn resolve(
 fn held(
     repo: &gix::Repository,
     remote: &str,
-    url: &str,
+    url: &RemoteUrl,
     public: bool,
     advert: Option<Vec<ObjectId>>,
 ) -> Vec<ObjectId> {
@@ -116,8 +99,7 @@ fn held(
         } else {
             "not asking private"
         };
-        let shown = shown_remote(url);
-        eprintln!("angerona: note: {why} {shown} what it holds, scanning the whole history");
+        eprintln!("angerona: note: {why} {url} what it holds, scanning the whole history");
         return Vec::new();
     };
     let mut held = Vec::new();
@@ -131,7 +113,8 @@ fn held(
 
 // The remote's refs over the push transport. A tag's ref names the tag and
 // the commit it peels to, as ls-remote does.
-fn listed(repo: &gix::Repository, remote: &str, url: &str) -> Option<Vec<ObjectId>> {
+fn listed(repo: &gix::Repository, remote: &str, url: &RemoteUrl) -> Option<Vec<ObjectId>> {
+    let url = url.with_credentials();
     // remote.<name>.vcs names a remote helper too.
     let vcs = repo
         .config_snapshot()
