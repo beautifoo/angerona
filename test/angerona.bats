@@ -525,6 +525,25 @@ merge_tag() {
 	has "mergetag tagger  email me@old-personal.example"
 }
 
+# With no -----END line it is no signature, as in a tag of its own.
+@test "a path after a signature start with no end in a merged tag is found" {
+	repo
+	commit a.txt hello
+	head=$(git rev-parse HEAD)
+	me='Tester <1+tester@users.noreply.github.com> 1 +0000'
+	printf '%s\n' "tree $(git rev-parse 'HEAD^{tree}')" "parent $head" "author $me" "committer $me" \
+		"mergetag object $head" ' type commit' ' tag v1' " tagger $me" ' ' \
+		' v1' ' -----BEGIN PGP SIGNATURE-----' ' /Users/jdoe' \
+		'' 'Merge tag v1' >"$BATS_TEST_TMPDIR/merge"
+	git update-ref refs/heads/main "$(git hash-object -t commit -w "$BATS_TEST_TMPDIR/merge")"
+	run git push origin main
+	[ "$status" -eq 1 ]
+	has "header  home path /Users/jdoe"
+	run "$AG" scan
+	[ "$status" -eq 1 ]
+	has "header  home path /Users/jdoe"
+}
+
 # Merging upstream's signed release stays quiet.
 @test "a stranger's merged tag passes" {
 	repo

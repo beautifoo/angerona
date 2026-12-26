@@ -1,5 +1,3 @@
-use crate::push::strip_signature;
-
 pub struct Ident {
     pub field: String,
     pub email: String,
@@ -16,7 +14,7 @@ pub struct Object {
 }
 
 // The lines git takes as a signature's start (parse_signed_buffer).
-pub const TAG_SIGNATURES: [&[u8]; 4] = [
+const SIGNATURE_STARTS: [&[u8]; 4] = [
     b"-----BEGIN PGP SIGNATURE-----",
     b"-----BEGIN PGP MESSAGE-----",
     b"-----BEGIN SSH SIGNATURE-----",
@@ -34,98 +32,114 @@ fn ident(field: &str, raw: &str) -> Option<Ident> {
     })
 }
 
+// An object's header lines, and its message: the rest after the blank line.
+fn split(object: &[u8]) -> (&[u8], &[u8]) {
+    match object.windows(2).position(|w| w == b"\n\n") {
+        Some(i) => (&object[..=i], &object[i + 2..]),
+        None => (object, &[]),
+    }
+}
+
+// Each line with its line end.
+fn lines(bytes: &[u8]) -> impl Iterator<Item = &[u8]> {
+    bytes.split_inclusive(|&b| b == b'\n')
+}
+
+fn text(line: &[u8]) -> &[u8] {
+    let line = line.strip_suffix(b"\n").unwrap_or(line);
+    line.strip_suffix(b"\r").unwrap_or(line)
+}
+
+fn is_base64(text: &[u8]) -> bool {
+    text.iter()
+        .all(|b| b.is_ascii_alphanumeric() || b"+/=".contains(b))
+}
+
+// A tag's message less its signature. git takes the last line that starts a
+// signature as its start, so a signature the message quotes stays. From there
+// to the -----END line, only the armor and base64 lines are the signature: any
+// other text stays. With no -----END line it is no signature, and every line
+// stays. A dropped line leaves its line end, so each line keeps its number in
+// the stored tag.
+fn unsigned(message: &[u8]) -> Vec<u8> {
+    let (mut at, mut start) = (0, message.len());
+    for line in lines(message) {
+        if SIGNATURE_STARTS.iter().any(|s| line.starts_with(s)) {
+            start = at;
+        }
+        at += line.len();
+    }
+    let (before, signature) = message.split_at(start);
+    let armor = |text: &[u8], start: &[u8]| text.starts_with(start) && text.ends_with(b"-----");
+    let mut in_signature = lines(signature).any(|line| armor(text(line), b"-----END "));
+    let mut out = before.to_vec();
+    for line in lines(signature) {
+        let text = text(line);
+        let end = armor(text, b"-----END ");
+        let dropped = in_signature && (end || armor(text, b"-----BEGIN ") || is_base64(text));
+        in_signature &= !end;
+        out.extend_from_slice(if dropped { &line[text.len()..] } else { line });
+    }
+    out
+}
+
 // Who an object's headers name, as stored (never through a mailmap): its
 // author, committer or tagger; its other headers; and its message, which is
 // the rest after them, trailers included. All less the signature, whose
 // base64 can spell a term by chance. Bytes are read lossily, so an odd or
 // cut object gives less, not a panic.
 pub fn read(raw: &[u8]) -> Object {
-    let is_tag = raw.starts_with(b"object ");
-    let signed = if is_tag {
-        raw.to_vec()
-    } else {
-        strip_signature(raw)
-    };
-    let (headers, mut message) = match signed.windows(2).position(|w| w == b"\n\n") {
-        Some(i) => (&signed[..=i], signed[i + 2..].to_vec()),
-        None => (&signed[..], Vec::new()),
-    };
-    if is_tag {
-        // git takes the last line that starts a signature as its start, so
-        // a signature the message quotes stays in the message.
-        let (mut at, mut cut) = (0, message.len());
-        for line in message.split_inclusive(|&b| b == b'\n') {
-            if TAG_SIGNATURES.iter().any(|s| line.starts_with(s)) {
-                cut = at;
-            }
-            at += line.len();
-        }
-        // From there to the -----END line, only the armor and base64 lines
-        // are the signature, as strip_signature has it for a merged tag: any
-        // other text stays. With no -----END line it is no signature, and
-        // every line stays. A dropped line leaves its line end, so each line
-        // keeps its number in the stored tag.
-        fn text(line: &[u8]) -> &[u8] {
-            let line = line.strip_suffix(b"\n").unwrap_or(line);
-            line.strip_suffix(b"\r").unwrap_or(line)
-        }
-        let armor = |text: &[u8], start: &[u8]| text.starts_with(start) && text.ends_with(b"-----");
-        let lines = || message[cut..].split_inclusive(|&b| b == b'\n');
-        let mut in_signature = lines().any(|line| armor(text(line), b"-----END "));
-        let rest: Vec<u8> = lines()
-            .flat_map(|line| {
-                let text = text(line);
-                let end = armor(text, b"-----END ");
-                let dropped = in_signature
-                    && (end
-                        || armor(text, b"-----BEGIN ")
-                        || text
-                            .iter()
-                            .all(|b| b.is_ascii_alphanumeric() || b"+/=".contains(b)));
-                in_signature &= !end;
-                if dropped { &line[text.len()..] } else { line }
-            })
-            .copied()
-            .collect();
-        message.truncate(cut);
-        message.extend(rest);
-    }
-
+    let (headers, message) = split(raw);
+    let header_lines: Vec<&[u8]> = lines(headers).collect();
     let mut idents = Vec::new();
     let mut header = Vec::new();
-    // A merged tag's header goes on over the lines that start with a space;
-    // its tagger line stays in the header too.
-    let mut in_mergetag = false;
-    for raw_line in headers.split(|&b| b == b'\n') {
-        let line = String::from_utf8_lossy(raw_line);
-        if !line.starts_with(' ') {
-            in_mergetag = line.starts_with("mergetag ");
-        } else if in_mergetag
-            && let Some(i) = line
-                .strip_prefix(" tagger ")
-                .and_then(|rest| ident("mergetag tagger", rest))
-        {
-            idents.push(i);
-        }
-        let mut named = false;
-        for field in ["author", "committer", "tagger"] {
-            // A line with no <email> to read stays in the header.
-            if let Some(rest) = line.strip_prefix(field).and_then(|r| r.strip_prefix(' '))
-                && let Some(i) = ident(field, rest)
-            {
-                idents.push(i);
-                named = true;
+    // A header goes on over the lines that start with a space.
+    for field in header_lines.chunk_by(|_, next| next.starts_with(b" ")) {
+        let [first, more @ ..] = field else { continue };
+        let line = String::from_utf8_lossy(first);
+        let (name, value) = line.split_once(' ').unwrap_or_default();
+        match name {
+            // All of it is the signature, so it needs no -----END line; a line
+            // that is no base64, such as a Comment: one, stays.
+            "gpgsig" | "gpgsig-sha256" => {
+                let kept = more.iter().filter(|l| !is_base64(text(&l[1..])));
+                header.extend(kept.copied().flatten());
             }
-        }
-        if !named {
-            header.extend_from_slice(raw_line);
-            header.push(b'\n');
+            // The merged tag, whole, each line after the first behind a space.
+            // Its tagger line stays in the header too.
+            "mergetag" => {
+                let mut tag = value.as_bytes().to_vec();
+                tag.extend(more.iter().flat_map(|l| &l[1..]));
+                let (tag_headers, tag_message) = split(&tag);
+                idents.extend(lines(tag_headers).filter_map(|l| {
+                    ident(
+                        "mergetag tagger",
+                        String::from_utf8_lossy(l).strip_prefix("tagger ")?,
+                    )
+                }));
+                header.extend(tag_headers);
+                header.extend(unsigned(tag_message));
+            }
+            _ => {
+                let named = ["author", "committer", "tagger"]
+                    .contains(&name)
+                    .then(|| ident(name, value))
+                    .flatten();
+                // A line with no <email> to read stays in the header.
+                let kept = if named.is_some() { more } else { field };
+                header.extend(kept.iter().copied().flatten());
+                idents.extend(named);
+            }
         }
     }
     Object {
         idents,
         header,
-        message,
+        message: if raw.starts_with(b"object ") {
+            unsigned(message)
+        } else {
+            message.to_vec()
+        },
     }
 }
 
@@ -162,10 +176,44 @@ mod tests {
         );
     }
 
+    // As in a commit's or tag's own message.
+    #[test]
+    fn a_line_of_a_merged_tags_message_is_no_header_field() {
+        let commit = b"tree 0\nmergetag object 1\n type commit\n tag v1\n tagger W <w@x.example> 1 +0000\n \n tagger M <m@x.example>\n\nmerge\n";
+        assert_eq!(fields(&read(commit)), [("mergetag tagger", "w@x.example")]);
+    }
+
     #[test]
     fn the_message_has_no_signature_in_a_commit() {
         let commit = b"tree 0\nauthor A <a@x.example> 1 +0000\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n iQEzBAABCAAdFiEE\n -----END PGP SIGNATURE-----\n\nfix\n";
         assert_eq!(read(commit).message, b"fix\n");
+    }
+
+    #[test]
+    fn the_header_keeps_a_line_of_a_signature_that_is_no_base64() {
+        let commit = b"tree 0\ngpgsig -----BEGIN PGP SIGNATURE-----\n Comment: kept zebra\n iQEzBAAB+/=\n -----END PGP SIGNATURE-----\nauthor A\n\nmsg gpgsig body\n";
+        assert_eq!(
+            read(commit).header,
+            b"tree 0\n Comment: kept zebra\n -----END PGP SIGNATURE-----\nauthor A\n"
+        );
+    }
+
+    #[test]
+    fn the_header_has_no_signature_of_a_merged_tag() {
+        let commit = b"tree 0\nmergetag object 1\n tag v1\n tagger W <w@x.example> 1 +0000\n \n v1 zebra\n -----BEGIN PGP SIGNATURE-----\n \n iQEzBAAB+/=\n -----END PGP SIGNATURE-----\nauthor A\n\nmsg\n";
+        assert_eq!(
+            read(commit).header,
+            b"tree 0\nobject 1\ntag v1\ntagger W <w@x.example> 1 +0000\nv1 zebra\n\n\n\n\nauthor A\n"
+        );
+    }
+
+    #[test]
+    fn the_header_keeps_a_signature_a_merged_tag_quotes() {
+        let commit = b"tree 0\nmergetag object 1\n tag v1\n \n v1\n -----BEGIN PGP SIGNATURE-----\n /Users/jdoe/x\n -----END PGP SIGNATURE-----\n -----BEGIN PGP SIGNATURE-----\n iQEzBAAB+/=\n -----END PGP SIGNATURE-----\n\nmsg\n";
+        assert_eq!(
+            read(commit).header,
+            b"tree 0\nobject 1\ntag v1\nv1\n-----BEGIN PGP SIGNATURE-----\n/Users/jdoe/x\n-----END PGP SIGNATURE-----\n\n\n\n"
+        );
     }
 
     #[test]
@@ -240,5 +288,11 @@ mod tests {
     #[test]
     fn a_truncated_object_does_not_panic() {
         assert_eq!(read(b"author \xff<").idents.len(), 0);
+        let commit = b"tree 0\nauthor A <a@x.example> 1 +0000\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n iQEz\n -----END PGP SIGNATURE-----\nmergetag object 1\n tagger W <w@x.example> 1 +0000\n \n v1\n -----BEGIN PGP SIGNATURE-----\n iQEz\n -----END PGP SIGNATURE-----\n\nmsg\n";
+        for start in 0..commit.len() {
+            for end in start..=commit.len() {
+                read(&commit[start..end]);
+            }
+        }
     }
 }

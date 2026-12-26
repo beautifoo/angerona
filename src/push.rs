@@ -1,6 +1,5 @@
 use crate::{
     details::{tilde, tilde_within},
-    identity::TAG_SIGNATURES,
     public::{self, Visibility, without_credentials},
 };
 use gix::{
@@ -42,67 +41,6 @@ pub fn parse_ref_line(line: &str) -> Option<RefLine> {
         remote_ref,
         new,
     })
-}
-
-// A commit as stored, less its signature's base64 lines, which can spell a
-// short term by chance: those of a gpgsig header, and those of the signature
-// of a tag a mergetag header holds, before the blank line that ends the
-// headers. The signature's other lines, such as a Comment: one, stay, and so
-// does a block the merged tag's message quotes, which is no signature.
-pub fn strip_signature(commit: &[u8]) -> Vec<u8> {
-    let lines: Vec<&[u8]> = commit.split_inclusive(|&b| b == b'\n').collect();
-    // git takes a merged tag's last line that starts a signature as its start,
-    // so a signature the tag's message quotes stays as text.
-    let mut starts = HashSet::new();
-    let mut last = None;
-    let mut in_headers = true;
-    let mut in_mergetag = false;
-    for (i, line) in lines.iter().enumerate() {
-        let text = line.strip_suffix(b"\n").unwrap_or(line);
-        if text.is_empty() {
-            in_headers = false;
-        }
-        if !text.starts_with(b" ") {
-            starts.extend(last.take());
-            in_mergetag = in_headers && text.starts_with(b"mergetag ");
-        } else if in_mergetag && TAG_SIGNATURES.iter().any(|s| text[1..].starts_with(s)) {
-            last = Some(i);
-        }
-    }
-    starts.extend(last);
-
-    let mut out = Vec::new();
-    let mut in_headers = true;
-    let mut in_signature = false;
-    let mut in_mergetag = false;
-    for (i, line) in lines.iter().enumerate() {
-        let text = line.strip_suffix(b"\n").unwrap_or(line);
-        if text.is_empty() {
-            in_headers = false;
-        }
-        if in_headers && (text.starts_with(b"gpgsig ") || text.starts_with(b"gpgsig-sha256 ")) {
-            in_signature = true;
-            continue;
-        }
-        // A header goes on over the lines that start with a space.
-        if !text.starts_with(b" ") {
-            in_signature = false;
-            in_mergetag = in_headers && text.starts_with(b"mergetag ");
-        } else if starts.contains(&i) {
-            in_signature = true;
-        } else if in_mergetag && text[1..].starts_with(b"-----END ") {
-            in_signature = false;
-        }
-        if in_signature
-            && text[1..]
-                .iter()
-                .all(|b| b.is_ascii_alphanumeric() || b"+/=".contains(b))
-        {
-            continue;
-        }
-        out.extend_from_slice(line);
-    }
-    out
 }
 
 // Whether gix reads the URL as git does. It doesn't percent-decode a file://
@@ -477,33 +415,6 @@ mod tests {
         assert_eq!(
             made_at(Kind::Commit, c.as_bytes(), gix::hash::Kind::Sha1),
             0
-        );
-    }
-
-    #[test]
-    fn drops_the_base64_of_a_merged_tags_signature() {
-        let c = b"tree t\nmergetag object o\n tag v1\n tagger W <w@x.example> 1 +0000\n \n v1 zebra\n -----BEGIN PGP SIGNATURE-----\n \n iQEzBAAB+/=\n -----END PGP SIGNATURE-----\nauthor A\n\nmsg\n";
-        assert_eq!(
-            strip_signature(c),
-            b"tree t\nmergetag object o\n tag v1\n tagger W <w@x.example> 1 +0000\n \n v1 zebra\n -----BEGIN PGP SIGNATURE-----\n -----END PGP SIGNATURE-----\nauthor A\n\nmsg\n"
-        );
-    }
-
-    #[test]
-    fn drops_only_a_signatures_base64() {
-        let c = b"tree t\ngpgsig -----BEGIN PGP SIGNATURE-----\n Comment: kept zebra\n iQEzBAAB+/=\n -----END PGP SIGNATURE-----\nauthor A\n\nmsg gpgsig body\n";
-        assert_eq!(
-            strip_signature(c),
-            b"tree t\n Comment: kept zebra\n -----END PGP SIGNATURE-----\nauthor A\n\nmsg gpgsig body\n"
-        );
-    }
-
-    #[test]
-    fn keeps_a_signature_a_merged_tag_quotes() {
-        let c = b"tree t\nmergetag object o\n tag v1\n tagger W <w@x.example> 1 +0000\n \n v1\n -----BEGIN PGP SIGNATURE-----\n /Users/jdoe/x\n -----END PGP SIGNATURE-----\n -----BEGIN PGP SIGNATURE-----\n iQEzBAAB+/=\n -----END PGP SIGNATURE-----\nauthor A\n\nmsg\n";
-        assert_eq!(
-            strip_signature(c),
-            b"tree t\nmergetag object o\n tag v1\n tagger W <w@x.example> 1 +0000\n \n v1\n -----BEGIN PGP SIGNATURE-----\n /Users/jdoe/x\n -----END PGP SIGNATURE-----\n -----BEGIN PGP SIGNATURE-----\n -----END PGP SIGNATURE-----\nauthor A\n\nmsg\n"
         );
     }
 }
