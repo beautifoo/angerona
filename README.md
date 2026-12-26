@@ -111,7 +111,7 @@ All of it is found on the machine, with nothing to list by hand.
 - **Home path:** your home directory, `/Users/<login>` and `/home/<login>`,
   also in escaped forms such as JSON's `\/`, `%2F` or `file:///`.
 - **Login name:** after a home path, in `<login>@<host>`, as
-  `<login>.xcuserdatad`, and as a branch prefix (`<login>/feature`).
+  `<login>.xcuserdatad`, and as a branch or tag prefix (`<login>/feature`).
 - **Machine name:** in `<login>@<host>` and as the domain after an `@`.
 
 Your full name doesn't count: it is on every commit anyway. A login or machine
@@ -127,7 +127,8 @@ private.
 
 It checks only what the push sends that the remote doesn't have yet: added
 lines, file names, binary files, authors, committers, taggers, trailers such
-as `Co-authored-by`, commit and tag messages, and the remote branch name.
+as `Co-authored-by`, commit and tag messages, the name inside an annotated
+tag, and the remote branch or tag name.
 
 - Home path, login and machine name are flagged everywhere, in private repos
   too: they only make sense on your machine.

@@ -27,11 +27,12 @@ pub struct Ident {
     pub raw: String,
 }
 
-// `header` is every header line but the author, committer and tagger ones
-// with an <email>, such as a tag's name or a merged tag a mergetag header
-// holds.
+// `tag_names` is the name a tag was made with, or that of each merged tag.
+// `header` is every other header line but the author, committer and tagger ones
+// with an <email>, such as a merged tag a mergetag header holds.
 pub struct Object {
     pub idents: Vec<Ident>,
+    pub tag_names: Vec<String>,
     pub header: Vec<u8>,
     pub message: Vec<u8>,
 }
@@ -112,9 +113,11 @@ fn unsigned(message: &[u8]) -> Vec<u8> {
 // base64 can spell a term by chance. Bytes are read lossily, so an odd or
 // cut object gives less, not a panic.
 pub fn read(raw: &[u8]) -> Object {
+    let is_tag = raw.starts_with(b"object ");
     let (headers, message) = split(raw);
     let header_lines: Vec<&[u8]> = lines(headers).collect();
     let mut idents = Vec::new();
+    let mut tag_names = Vec::new();
     let mut header = Vec::new();
     // A header goes on over the lines that start with a space.
     for field in header_lines.chunk_by(|_, next| next.starts_with(b" ")) {
@@ -134,14 +137,20 @@ pub fn read(raw: &[u8]) -> Object {
                 let mut tag = value.as_bytes().to_vec();
                 tag.extend(more.iter().flat_map(|l| &l[1..]));
                 let (tag_headers, tag_message) = split(&tag);
-                idents.extend(lines(tag_headers).filter_map(|l| {
-                    ident(
-                        Field::MergedTagger,
-                        String::from_utf8_lossy(l).strip_prefix("tagger ")?,
-                    )
-                }));
-                header.extend(tag_headers);
+                for l in lines(tag_headers) {
+                    let line = String::from_utf8_lossy(l);
+                    match line.strip_prefix("tag ") {
+                        Some(name) => tag_names.push(name.trim_end().to_string()),
+                        None => header.extend(l),
+                    }
+                    let tagger = line.strip_prefix("tagger ");
+                    idents.extend(tagger.and_then(|t| ident(Field::MergedTagger, t)));
+                }
                 header.extend(unsigned(tag_message));
+            }
+            "tag" if is_tag => {
+                tag_names.push(value.trim_end().to_string());
+                header.extend(more.iter().copied().flatten());
             }
             _ => {
                 let named = [Field::Author, Field::Committer, Field::Tagger]
@@ -157,8 +166,9 @@ pub fn read(raw: &[u8]) -> Object {
     }
     Object {
         idents,
+        tag_names,
         header,
-        message: if raw.starts_with(b"object ") {
+        message: if is_tag {
             unsigned(message)
         } else {
             message.to_vec()
@@ -232,7 +242,7 @@ mod tests {
         let commit = b"tree 0\nmergetag object 1\n tag v1\n tagger W <w@x.example> 1 +0000\n \n v1 zebra\n -----BEGIN PGP SIGNATURE-----\n \n iQEzBAAB+/=\n -----END PGP SIGNATURE-----\nauthor A\n\nmsg\n";
         assert_eq!(
             read(commit).header,
-            b"tree 0\nobject 1\ntag v1\ntagger W <w@x.example> 1 +0000\nv1 zebra\n\n\n\n\nauthor A\n"
+            b"tree 0\nobject 1\ntagger W <w@x.example> 1 +0000\nv1 zebra\n\n\n\n\nauthor A\n"
         );
     }
 
@@ -241,7 +251,7 @@ mod tests {
         let commit = b"tree 0\nmergetag object 1\n tag v1\n \n v1\n -----BEGIN PGP SIGNATURE-----\n /Users/jdoe/x\n -----END PGP SIGNATURE-----\n -----BEGIN PGP SIGNATURE-----\n iQEzBAAB+/=\n -----END PGP SIGNATURE-----\n\nmsg\n";
         assert_eq!(
             read(commit).header,
-            b"tree 0\nobject 1\ntag v1\nv1\n-----BEGIN PGP SIGNATURE-----\n/Users/jdoe/x\n-----END PGP SIGNATURE-----\n\n\n\n"
+            b"tree 0\nobject 1\nv1\n-----BEGIN PGP SIGNATURE-----\n/Users/jdoe/x\n-----END PGP SIGNATURE-----\n\n\n\n"
         );
     }
 

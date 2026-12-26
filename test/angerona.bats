@@ -504,12 +504,12 @@ push_unchecked() {
 	has "header  email me@home.example"
 }
 
-# Merges a hand-made signed tag whose tagger is $1 into main.
+# Merges a hand-made signed tag whose tagger is $1, named $2 or v1, into main.
 merge_tag() {
 	head=$(git rev-parse HEAD)
 	me='Tester <1+tester@users.noreply.github.com> 1 +0000'
 	printf '%s\n' "tree $(git rev-parse 'HEAD^{tree}')" "parent $head" "author $me" "committer $me" \
-		"mergetag object $head" ' type commit' ' tag v1' " tagger $1 1 +0000" ' ' \
+		"mergetag object $head" ' type commit' " tag ${2-v1}" " tagger $1 1 +0000" ' ' \
 		' v1' ' -----BEGIN PGP SIGNATURE-----' ' ' ' iQEzBAABCAAd' ' -----END PGP SIGNATURE-----' \
 		'' 'Merge tag v1' >"$BATS_TEST_TMPDIR/merge"
 	git update-ref refs/heads/main "$(git hash-object -t commit -w "$BATS_TEST_TMPDIR/merge")"
@@ -642,6 +642,35 @@ merge_tag() {
 	run git push origin v1
 	[ "$status" -eq 0 ]
 	[ "$(git ls-remote --refs origin | cut -f2)" = $'refs/heads/main\nrefs/tags/v1' ]
+}
+
+# The tag object holds the name the tag was made with.
+@test "a login in the name inside a tag object is found" {
+	repo
+	commit a.txt hello
+	git push -q origin main
+	git tag -a jdoe/v1 -m release
+	name="tag $(git rev-parse --short=7 jdoe/v1) name  login jdoe"
+	run git push origin jdoe/v1:refs/tags/v1
+	[ "$status" -eq 1 ]
+	has "$name"
+	has "fix: make the tag again under another name"
+	run "$AG" scan
+	[ "$status" -eq 1 ]
+	has "$name"
+	has "fix: make the tag again under another name"
+	lacks "re-create the tag"
+}
+
+@test "a login in the name of a merged tag is found" {
+	repo
+	commit a.txt hello
+	git push -q origin main
+	merge_tag 'Tester <1+tester@users.noreply.github.com>' jdoe/v1
+	run git push origin main
+	[ "$status" -eq 1 ]
+	has "mergetag name  login jdoe"
+	has "merge <tag>^{commit} instead"
 }
 
 # There is no commit to amend: only the tag names the file.

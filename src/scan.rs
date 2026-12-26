@@ -158,8 +158,11 @@ fn findings(
             }
             Kind::Tag => {
                 let mut found = tag_findings(repo, id, true, m)?;
-                // Whatever a tag holds is fixed by re-creating the tag.
-                found.iter_mut().for_each(|f| f.fix = Fix::ScannedTag);
+                // Whatever a tag holds is fixed by re-creating the tag, but its
+                // name by a new name.
+                for f in found.iter_mut().filter(|f| f.fix == Fix::Tag) {
+                    f.fix = Fix::ScannedTag;
+                }
                 dated.push((made_at(o.kind, &o.data, hash), found));
                 stack.push((
                     gix::objs::TagRefIter::from_bytes(&o.data, hash).target_id()?,

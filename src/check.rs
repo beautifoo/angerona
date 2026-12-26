@@ -74,8 +74,8 @@ pub fn item_findings(m: &Matcher, object: &str, item: &Item, fix: Fix) -> Vec<Fi
 
 // Who a commit or tag names, and what its message says. A trailer is part of
 // the message, so it is found there, with the fix for a message; the
-// header identities are matched on their own, and the other headers, such as
-// a merged tag's, together as one. Each committer and tagger also gives the
+// header identities are matched on their own, a tag's name as a ref name is,
+// and the other headers, such as a merged tag's, together as one. Each committer and tagger also gives the
 // address it names; the verdict decides whether another person's counts.
 // Anything in a tag is fixed by making the tag again; a commit's committer, by
 // a rebase that keeps the author. Only an identity's finding names its field,
@@ -106,6 +106,15 @@ fn object_findings(raw: &[u8], id: ObjectId, m: &Matcher) -> Vec<Finding> {
                 ..f
             }));
         }
+    }
+    // A tag keeps the name it was made with, whatever ref it is pushed to.
+    let (place, name_fix) = if is_tag {
+        ("name", Fix::TagName)
+    } else {
+        ("mergetag name", Fix::Header)
+    };
+    for h in o.tag_names.iter().flat_map(|name| m.find_ref(name)) {
+        found.push(Finding::new(format!("{object} {place}"), &h, name_fix));
     }
     let header = Item {
         label: Label::Plain("header".to_string()),
