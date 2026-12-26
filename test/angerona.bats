@@ -377,6 +377,26 @@ push_unchecked() {
 	has bob@corp.example
 }
 
+# A line of the message is never the commit's own field, in any letter case.
+@test "a stranger's committer: line in a message passes" {
+	repo
+	printf 'hello\n' >a.txt
+	git add a.txt
+	git commit -qm a -m "committer: Bob <bob@corp.example>" -m "tagger: Bob <bob@corp.example>"
+	run git push origin main
+	[ "$status" -eq 0 ]
+}
+
+@test "my email in a committer: line of a message blocks" {
+	repo
+	printf 'hello\n' >a.txt
+	git add a.txt
+	git commit -qm a -m "committer: Me <me@home.example>"
+	run git push origin main
+	[ "$status" -eq 1 ]
+	has "message line 3  email me@home.example"
+}
+
 @test "an unknown author email on an applied patch passes" {
 	repo
 	printf 'hello\n' >a.txt

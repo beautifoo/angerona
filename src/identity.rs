@@ -34,29 +34,9 @@ fn ident(field: &str, raw: &str) -> Option<Ident> {
     })
 }
 
-// A trailer line, "Key: Name <email>", as the message holds it.
-fn trailer(line: &str) -> Option<Ident> {
-    let (key, value) = line.split_once(": ")?;
-    let mut chars = key.chars();
-    if !chars.next()?.is_ascii_alphabetic() || !chars.all(|c| c.is_ascii_alphanumeric() || c == '-')
-    {
-        return None;
-    }
-    let value = value.trim_end();
-    let email = &value[value.rfind('<')? + 1..value.strip_suffix('>')?.len()];
-    if email.is_empty() || email.contains('>') {
-        return None;
-    }
-    Some(Ident {
-        field: key.to_string(),
-        email: email.to_string(),
-        raw: value.to_string(),
-    })
-}
-
-// Who an object names, as stored (never through a mailmap): its author,
-// committer or tagger, and the trailers of its message, which is the rest
-// after the headers; and its other headers. Both less the signature, whose
+// Who an object's headers name, as stored (never through a mailmap): its
+// author, committer or tagger; its other headers; and its message, which is
+// the rest after them, trailers included. All less the signature, whose
 // base64 can spell a term by chance. Bytes are read lossily, so an odd or
 // cut object gives less, not a panic.
 pub fn read(raw: &[u8]) -> Object {
@@ -142,9 +122,6 @@ pub fn read(raw: &[u8]) -> Object {
             header.push(b'\n');
         }
     }
-    for line in message.split(|&b| b == b'\n') {
-        idents.extend(trailer(&String::from_utf8_lossy(line)));
-    }
     Object {
         idents,
         header,
@@ -164,16 +141,11 @@ mod tests {
     }
 
     #[test]
-    fn reads_headers_and_trailers() {
-        let commit = b"tree 0\nauthor A <a@x.example> 1 +0000\ncommitter C <c@x.example> 1 +0000\n\nfix\n\nCo-authored-by: B <b@x.example>\nSigned-off-by: D <d@x.example>\n";
+    fn reads_the_headers_and_no_line_of_the_message() {
+        let commit = b"tree 0\nauthor A <a@x.example> 1 +0000\ncommitter C <c@x.example> 1 +0000\n\nfix\n\nCo-authored-by: B <b@x.example>\ncommitter: D <d@x.example>\n";
         assert_eq!(
             fields(&read(commit)),
-            [
-                ("author", "a@x.example"),
-                ("committer", "c@x.example"),
-                ("Co-authored-by", "b@x.example"),
-                ("Signed-off-by", "d@x.example"),
-            ]
+            [("author", "a@x.example"), ("committer", "c@x.example")]
         );
     }
 
