@@ -141,6 +141,7 @@ impl Verdict {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fix::Fix;
 
     const MODES: [Mode; 4] = [
         Mode::Push { public: true },
@@ -163,7 +164,7 @@ mod tests {
         Finding {
             at: "x".to_string(),
             what: "x".to_string(),
-            hint: "",
+            fix: Fix::File,
             kind,
             address: (kind == Kind::Email || is_address(text)).then(|| text.to_string()),
             ident: None,

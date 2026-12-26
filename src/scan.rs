@@ -1,6 +1,7 @@
 use crate::{
-    check::{Finding, IN_REF, blob_findings, commit_findings, item_findings, tag_findings},
+    check::{Finding, blob_findings, commit_findings, item_findings, tag_findings},
     details::tilde,
+    fix::{self, Fix},
     identity::Field,
     matcher::{Kind as HitKind, Matcher},
     push::{made_at, parents, read},
@@ -18,13 +19,6 @@ use std::{
 };
 
 const FILTER: &str = "fix history with git filter-repo (keep its mailmap file outside the repo)";
-const PUSHED: &str = "already pushed: fix it in a new commit; a rewrite needs a force push, and everyone who has the old commits must re-clone or rebase onto the new ones, never merge them back";
-const IN_CURRENT: &str = "edit the file and commit";
-// A remote has the branch: rename it there, pushing the remote's own branch
-// to the new name and deleting the old one, so none of its commits is lost.
-const PUSHED_REF: &str = "a remote has this name: fetch, then rename it there: git push <remote> <remote>/<name>:refs/heads/<new> :refs/heads/<name>";
-// Offline, scan can't tell which tags a remote has, so one hint covers both.
-const SCAN_TAG: &str = "re-create the tag (git tag -d <name> && git tag -a <name> <commit>); if a remote has it, make a new tag instead: a plain git fetch never moves a tag a clone has";
 const SHALLOW: &str = "angerona: this clone is shallow; run git fetch --unshallow (or a full \
                        clone) first, or the report misses old commits";
 // A commit counts as pushed only when a remote-tracking ref reaches it, so
@@ -61,7 +55,7 @@ fn refs_and_head(tree: &gix::Repository) -> Result<(Vec<Ref>, Option<ObjectId>),
 
 // Every ref name, and each blob or tree a ref names itself; then every commit
 // and tag reachable from any ref, each once, newest first, as unpublished, but
-// a commit a remote already has gets the hint for that; then each file of
+// a commit a remote already has gets the fix for that; then each file of
 // HEAD, whole.
 fn findings(
     repo: &gix::Repository,
@@ -105,17 +99,17 @@ fn findings(
         .collect();
     for (name, target) in &refs {
         let branch = remote_branch(name);
-        let hint = match (name.strip_prefix("refs/heads/"), &branch) {
-            (Some(b), _) if remote_branches.contains(b) => Some(PUSHED_REF),
+        let fix = match (name.strip_prefix("refs/heads/"), &branch) {
+            (Some(b), _) if remote_branches.contains(b) => Some(Fix::PushedBranch),
             (_, Some(b)) if local.contains(b.as_str()) => None,
-            (_, Some(_)) => Some(PUSHED_REF),
-            _ => Some(IN_REF),
+            (_, Some(_)) => Some(Fix::PushedBranch),
+            _ => Some(Fix::Branch),
         };
-        if let Some(hint) = hint {
+        if let Some(fix) = fix {
             // A remote-tracking name is checked as the branch name it holds.
             let checked = branch.map_or_else(|| name.clone(), |b| format!("refs/heads/{b}"));
             for h in m.find_ref(&checked) {
-                history.push(Finding::new(format!("ref {name}"), &h, hint));
+                history.push(Finding::new(format!("ref {name}"), &h, fix));
             }
         }
         if let Some(id) = target {
@@ -146,7 +140,7 @@ fn findings(
                 let mut found = commit_findings(repo, id, true, m)?;
                 if pushed {
                     found.iter_mut().for_each(|f| {
-                        f.hint = PUSHED;
+                        f.fix = Fix::PushedCommit;
                         f.at += " (pushed)";
                     });
                 }
@@ -165,7 +159,7 @@ fn findings(
             Kind::Tag => {
                 let mut found = tag_findings(repo, id, true, m)?;
                 // Whatever a tag holds is fixed by re-creating the tag.
-                found.iter_mut().for_each(|f| f.hint = SCAN_TAG);
+                found.iter_mut().for_each(|f| f.fix = Fix::ScannedTag);
                 dated.push((made_at(o.kind, &o.data, hash), found));
                 stack.push((
                     gix::objs::TagRefIter::from_bytes(&o.data, hash).target_id()?,
@@ -176,7 +170,7 @@ fn findings(
             Kind::Blob | Kind::Tree => {
                 if named.contains(&id) {
                     let mut found = blob_findings(repo, id, m)?;
-                    found.iter_mut().for_each(|f| f.hint = SCAN_TAG);
+                    found.iter_mut().for_each(|f| f.fix = Fix::ScannedTag);
                     history.extend(found);
                 }
             }
@@ -200,13 +194,13 @@ fn findings(
                     m,
                     "current",
                     &blob_item(&path, &data),
-                    IN_CURRENT,
+                    Fix::Current,
                 ));
                 current.extend(item_findings(
                     m,
                     "current",
                     &name_item("file", path),
-                    IN_CURRENT,
+                    Fix::Current,
                 ));
             }
         }
@@ -226,7 +220,7 @@ struct Group {
     counted: HashSet<(Field, String)>,
     first: String,
     last: String,
-    hints: Vec<&'static str>,
+    fixes: Vec<Fix>,
 }
 
 // Folds the identity emails into one group per address, yours first, then by
@@ -256,13 +250,13 @@ fn group(all: Vec<Finding>, v: &Verdict) -> (Vec<Finding>, Vec<Group>) {
                     counted: HashSet::new(),
                     first: hash.clone(),
                     last: String::new(),
-                    hints: Vec::new(),
+                    fixes: Vec::new(),
                 });
                 groups.len() - 1
             }
         };
         let g = &mut groups[i];
-        let pushed = usize::from(f.hint == PUSHED);
+        let pushed = usize::from(f.fix == Fix::PushedCommit);
         let new = usize::from(g.counted.insert((field, hash.clone())));
         match g
             .fields
@@ -278,8 +272,8 @@ fn group(all: Vec<Finding>, v: &Verdict) -> (Vec<Finding>, Vec<Group>) {
         g.last = hash;
         // A mixed group keeps both fixes: a rewrite for what no remote has,
         // a new commit for what one does.
-        if !g.hints.contains(&f.hint) {
-            g.hints.push(f.hint);
+        if !g.fixes.contains(&f.fix) {
+            g.fixes.push(f.fix);
         }
     }
     groups.sort_by_key(|g| {
@@ -291,17 +285,11 @@ fn group(all: Vec<Finding>, v: &Verdict) -> (Vec<Finding>, Vec<Group>) {
     (plain, groups)
 }
 
-// The lines: each non-email finding, then each address on one line, then
-// each fix once, and filter-repo last when some history no remote has needs a
-// rewrite.
+// The lines: each non-email finding, then each address on one line.
 fn render_scan(plain: &[Finding], groups: &[Group]) -> String {
     let mut out = String::new();
-    let mut hints = Vec::new();
     for f in plain {
         out += &format!("{}  {}\n", f.at, f.what);
-        if !hints.contains(&f.hint) {
-            hints.push(f.hint);
-        }
     }
     for g in groups {
         let parts: Vec<String> = g
@@ -324,20 +312,6 @@ fn render_scan(plain: &[Finding], groups: &[Group]) -> String {
             g.first,
             g.last
         );
-        for h in &g.hints {
-            if !hints.contains(h) {
-                hints.push(h);
-            }
-        }
-    }
-    if hints
-        .iter()
-        .any(|h| ![PUSHED, PUSHED_REF, IN_REF, IN_CURRENT, SCAN_TAG].contains(h))
-    {
-        hints.push(FILTER);
-    }
-    for hint in hints {
-        out += &format!("fix: {hint}\n");
     }
     out
 }
@@ -370,11 +344,23 @@ pub fn run(repo: &gix::Repository, m: &Matcher, v: &Verdict) -> i32 {
             if plain.is_empty() && groups.is_empty() {
                 return 0;
             }
-            let out = render_scan(&plain, &groups);
-            if out.contains(FILTER) && !repo::remote_names(repo).is_empty() {
+            let grouped = groups.iter().flat_map(|g| &g.fixes);
+            let fixes: Vec<Fix> = plain
+                .iter()
+                .map(|f| &f.fix)
+                .chain(grouped)
+                .copied()
+                .collect();
+            // Some history no remote has needs a rewrite.
+            let rewrites = fixes.iter().any(|f| f.rewrites_history());
+            if rewrites && !repo::remote_names(repo).is_empty() {
                 println!("{FETCH}");
             }
-            print!("{out}");
+            print!("{}", render_scan(&plain, &groups));
+            print!("{}", fix::lines(fixes.into_iter()));
+            if rewrites {
+                println!("fix: {FILTER}");
+            }
             1
         }
         Err(e) => {

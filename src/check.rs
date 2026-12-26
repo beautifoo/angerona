@@ -1,5 +1,6 @@
 use crate::{
     added::commit_items,
+    fix::{self, Fix},
     identity::{self, Field},
     matcher::{Hit, Kind as HitKind, Matcher},
     push::{Outgoing, RefLine, read},
@@ -11,17 +12,8 @@ use gix::{
 };
 use std::error::Error;
 
-pub const IN_FILE: &str = "edit the file, then amend or rebase";
-const IN_AUTHOR: &str = "git rebase -i <base> --exec 'git commit --amend --no-edit --reset-author'";
-const IN_COMMITTER: &str = "with the right user.email set, git rebase -i <base> --exec 'git commit --amend --no-edit' (keeps the author)";
-const IN_TAG: &str = "re-create the tag, with the right user.email set: git tag -d <name> && git tag -a <name> <commit>";
-const IN_MESSAGE: &str = "git rebase -i, reword";
-const IN_HEADER: &str =
-    "make the commit again; for a merged signed tag, merge <tag>^{commit} instead";
-pub const IN_REF: &str = "push under another name: git push <remote> HEAD:refs/heads/<name>";
-
 // One personal detail, where it is, and how to take it out. `at`, `what` and
-// `hint` are printed; `kind`, `address` and `ident` say the same as data: the
+// `fix` are printed; `kind`, `address` and `ident` say the same as data: the
 // address the detail is, if it is one, and the commit or tag header field it
 // sits in, if it does. `unpublished` is the commit's, or for a tag the one it
 // ends at; a scan sets it on every commit and tag, since it counts them all.
@@ -31,7 +23,7 @@ pub const IN_REF: &str = "push under another name: git push <remote> HEAD:refs/h
 pub struct Finding {
     pub at: String,
     pub what: String,
-    pub hint: &'static str,
+    pub fix: Fix,
     pub kind: HitKind,
     pub address: Option<String>,
     pub ident: Option<(Kind, String, Field)>,
@@ -43,7 +35,7 @@ pub struct Finding {
 impl Finding {
     // A hit, with the kind of detail and the text as found, so it can be
     // searched for.
-    pub fn new(at: String, h: &Hit, hint: &'static str) -> Finding {
+    pub fn new(at: String, h: &Hit, fix: Fix) -> Finding {
         let kind = match h.kind {
             HitKind::Email => "email",
             HitKind::HomePath => "home path",
@@ -53,7 +45,7 @@ impl Finding {
         Finding {
             at,
             what: format!("{kind} {}", h.text),
-            hint,
+            fix,
             kind: h.kind,
             address: h.address.clone(),
             ident: None,
@@ -65,7 +57,7 @@ impl Finding {
 }
 
 // Each hit in an item, at the place its label names.
-pub fn item_findings(m: &Matcher, object: &str, item: &Item, hint: &'static str) -> Vec<Finding> {
+pub fn item_findings(m: &Matcher, object: &str, item: &Item, fix: Fix) -> Vec<Finding> {
     let text = String::from_utf8_lossy(&item.bytes);
     let mut found = Vec::new();
     for h in m.find(&text) {
@@ -75,13 +67,13 @@ pub fn item_findings(m: &Matcher, object: &str, item: &Item, hint: &'static str)
             Label::Name(kind, name) => format!("{kind} {name}"),
             Label::Plain(label) => label.clone(),
         };
-        found.push(Finding::new(format!("{object} {place}"), &h, hint));
+        found.push(Finding::new(format!("{object} {place}"), &h, fix));
     }
     found
 }
 
 // Who a commit or tag names, and what its message says. A trailer is part of
-// the message, so it is found there, with the hint that fixes a message; the
+// the message, so it is found there, with the fix for a message; the
 // header identities are matched on their own, and the other headers, such as
 // a merged tag's, together as one. Each committer and tagger also gives the
 // address it names; the verdict decides whether another person's counts.
@@ -93,11 +85,11 @@ fn object_findings(raw: &[u8], id: ObjectId, m: &Matcher) -> Vec<Finding> {
     let kind = if is_tag { Kind::Tag } else { Kind::Commit };
     let hash = id.to_hex_with_len(7).to_string();
     let object = format!("{kind} {hash}");
-    let ident_hint = |field: Field| match field {
-        _ if is_tag => IN_TAG,
-        Field::Author => IN_AUTHOR,
-        Field::Committer | Field::Tagger => IN_COMMITTER,
-        Field::MergedTagger => IN_HEADER,
+    let ident_fix = |field: Field| match field {
+        _ if is_tag => Fix::Tag,
+        Field::Author => Fix::Author,
+        Field::Committer | Field::Tagger => Fix::Committer,
+        Field::MergedTagger => Fix::Header,
     };
     let o = identity::read(raw);
     let mut found = Vec::new();
@@ -108,7 +100,7 @@ fn object_findings(raw: &[u8], id: ObjectId, m: &Matcher) -> Vec<Finding> {
                 label: Label::Plain(i.field.to_string()),
                 bytes: i.raw.clone().into_bytes(),
             };
-            let hits = item_findings(m, &object, &item, ident_hint(i.field));
+            let hits = item_findings(m, &object, &item, ident_fix(i.field));
             found.extend(hits.into_iter().map(|f| Finding {
                 ident: Some((kind, hash.clone(), i.field)),
                 ..f
@@ -119,19 +111,19 @@ fn object_findings(raw: &[u8], id: ObjectId, m: &Matcher) -> Vec<Finding> {
         label: Label::Plain("header".to_string()),
         bytes: o.header.clone(),
     };
-    let header_hint = if is_tag { IN_TAG } else { IN_HEADER };
-    found.extend(item_findings(m, &object, &header, header_hint));
+    let header_fix = if is_tag { Fix::Tag } else { Fix::Header };
+    found.extend(item_findings(m, &object, &header, header_fix));
     let message = Item {
         label: Label::Lines("message "),
         bytes: o.message.clone(),
     };
-    let message_hint = if is_tag { IN_TAG } else { IN_MESSAGE };
-    found.extend(item_findings(m, &object, &message, message_hint));
+    let message_fix = if is_tag { Fix::Tag } else { Fix::Message };
+    found.extend(item_findings(m, &object, &message, message_fix));
     for i in &o.idents {
         found.push(Finding {
             at: format!("{object} {}", i.field),
             what: format!("email {}", i.email),
-            hint: ident_hint(i.field),
+            fix: ident_fix(i.field),
             kind: HitKind::Email,
             address: Some(i.email.clone()),
             ident: Some((kind, hash.clone(), i.field)),
@@ -169,7 +161,7 @@ pub fn commit_findings(
     let object = format!("commit {}", id.to_hex_with_len(7));
     let mut found = Vec::new();
     for item in commit_items(repo, tree, &parent_trees)? {
-        found.extend(item_findings(m, &object, &item, IN_FILE));
+        found.extend(item_findings(m, &object, &item, Fix::File));
     }
     found.extend(object_findings(&raw, id, m));
     for f in &mut found {
@@ -223,7 +215,7 @@ pub fn blob_findings(
     }
     let mut found = Vec::new();
     for item in &items {
-        found.extend(item_findings(m, &object, item, IN_FILE));
+        found.extend(item_findings(m, &object, item, Fix::File));
     }
     Ok(found)
 }
@@ -249,7 +241,11 @@ pub fn push_findings(
     }
     for r in refs.iter().filter(|r| r.new) {
         for h in m.find_ref(&r.remote_ref) {
-            found.push(Finding::new(format!("ref {}", r.remote_ref), &h, IN_REF));
+            found.push(Finding::new(
+                format!("ref {}", r.remote_ref),
+                &h,
+                Fix::Branch,
+            ));
         }
     }
     Ok(found)
@@ -258,17 +254,10 @@ pub fn push_findings(
 // Each finding on a line, then each fix once.
 pub fn render(f: &[Finding]) -> String {
     let mut out = String::new();
-    let mut hints = Vec::new();
     for finding in f {
         out += &format!("{}  {}\n", finding.at, finding.what);
-        if !hints.contains(&finding.hint) {
-            hints.push(finding.hint);
-        }
     }
-    for hint in hints {
-        out += &format!("fix: {hint}\n");
-    }
-    out
+    out + &fix::lines(f.iter().map(|f| f.fix))
 }
 
 #[cfg(test)]
@@ -281,8 +270,8 @@ mod tests {
 
     const ME: &str = "me@home.example";
 
-    // The hints a public push of an unpublished commit gives.
-    fn hints(raw: &str) -> Vec<&'static str> {
+    // The fixes a public push of an unpublished commit gives.
+    fn fixes(raw: &str) -> Vec<Fix> {
         let details = Details {
             emails: vec![],
             names: vec![],
@@ -311,7 +300,7 @@ mod tests {
                 ..f
             })
             .filter(|f| v.keeps(f))
-            .map(|f| f.hint)
+            .map(|f| f.fix)
             .collect()
     }
 
@@ -320,7 +309,7 @@ mod tests {
         let raw = format!(
             "tree 0\nauthor A <{ME}> 1 +0000\ncommitter C <1+c@users.noreply.github.com> 1 +0000\n\nm\n"
         );
-        assert_eq!(hints(&raw), vec![IN_AUTHOR]);
+        assert_eq!(fixes(&raw), vec![Fix::Author]);
     }
 
     // A patch applied from someone else keeps them as its author.
@@ -329,13 +318,13 @@ mod tests {
         let raw = format!(
             "tree 0\nauthor B <bob@corp.example> 1 +0000\ncommitter C <{ME}> 1 +0000\n\nm\n"
         );
-        assert_eq!(hints(&raw), vec![IN_COMMITTER]);
+        assert_eq!(fixes(&raw), vec![Fix::Committer]);
     }
 
     #[test]
     fn a_foreign_committer_gets_a_hint_that_keeps_the_author() {
         let raw = "tree 0\nauthor B <bob@corp.example> 1 +0000\ncommitter C <c@corp.example> 1 +0000\n\nm\n";
-        assert_eq!(hints(raw), vec![IN_COMMITTER]);
+        assert_eq!(fixes(raw), vec![Fix::Committer]);
     }
 
     #[test]
@@ -343,30 +332,31 @@ mod tests {
         let raw = format!(
             "object 0\ntype commit\ntag v1\ntagger T <{ME}> 1 +0000\n\nfrom /Users/jdoe/x\n"
         );
-        assert_eq!(hints(&raw), vec![IN_TAG, IN_TAG]);
+        assert_eq!(fixes(&raw), vec![Fix::Tag, Fix::Tag]);
     }
 
     // Only a signature's base64 is dropped, not lines a merged tag quotes.
     #[test]
     fn a_quoted_block_in_a_merged_tag_is_matched() {
         let raw = "tree 0\nmergetag object o\n type commit\n tag v1\n tagger T <1+t@users.noreply.github.com> 1 +0000\n \n v1\n -----BEGIN CERTIFICATE-----\n /Users/jdoe/x\n -----END CERTIFICATE-----\nauthor A <1+a@users.noreply.github.com> 1 +0000\ncommitter C <1+c@users.noreply.github.com> 1 +0000\n\nm\n";
-        assert_eq!(hints(raw), vec![IN_HEADER]);
+        assert_eq!(fixes(raw), vec![Fix::Header]);
     }
 
     #[test]
     fn an_identity_line_without_an_email_is_matched() {
         let raw = "tree 0\nauthor /Users/jdoe 1 +0000\ncommitter C <1+c@users.noreply.github.com> 1 +0000\n\nm\n";
-        assert_eq!(hints(raw), vec![IN_HEADER]);
+        assert_eq!(fixes(raw), vec![Fix::Header]);
     }
 
     #[test]
     fn render_gives_each_hint_once() {
         let h = Hit::new(1, HitKind::HomePath, "/Users/zebra".to_string());
-        let f = |at: &str| Finding::new(at.to_string(), &h, IN_FILE);
+        let f = |at: &str| Finding::new(at.to_string(), &h, Fix::File);
         assert_eq!(
             render(&[f("commit 1 a:1"), f("commit 1 b:2")]),
             format!(
-                "commit 1 a:1  home path /Users/zebra\ncommit 1 b:2  home path /Users/zebra\nfix: {IN_FILE}\n"
+                "commit 1 a:1  home path /Users/zebra\ncommit 1 b:2  home path /Users/zebra\nfix: {}\n",
+                Fix::File
             )
         );
     }

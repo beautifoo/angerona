@@ -2,6 +2,7 @@ mod added;
 mod check;
 mod details;
 mod doctor;
+mod fix;
 mod identity;
 mod matcher;
 mod public;
