@@ -24,7 +24,7 @@ fn same_file(a: &Path, b: &Path) -> bool {
 // whose .git is a directory; below it git moves to the top, where $PWD no
 // longer names its cwd, and a .git file names a real path. Elsewhere, then,
 // the real path.
-pub fn start(dir: &Path) -> std::io::Result<PathBuf> {
+fn start(dir: &Path) -> std::io::Result<PathBuf> {
     let cwd = match env::var_os("PWD").map(PathBuf::from) {
         Some(pwd) if pwd.is_absolute() && same_file(&pwd, Path::new(".")) => pwd,
         _ => env::current_dir()?,
@@ -43,7 +43,7 @@ pub fn start(dir: &Path) -> std::io::Result<PathBuf> {
 // objects are off, and so is GIT_NAMESPACE, under which gix lists only that
 // namespace's refs. Like git, ceiling directories that don't cover start are
 // ignored, not an error.
-pub fn open_at(start: &Path, config: Config) -> Result<gix::Repository, gix::Error> {
+fn open_at(start: &Path, config: Config) -> Result<gix::Repository, gix::Error> {
     let mut repo: gix::Repository =
         gix::ThreadSafeRepository::discover_with_environment_overrides_opts(
             start,
@@ -91,7 +91,7 @@ pub fn partial(repo: &gix::Repository) -> bool {
 
 // Said when the refs are not in the files store of the git folder, the only
 // place gix reads them: it would see no refs, or the wrong ones.
-pub const REFTABLE: &str =
+const REFTABLE: &str =
     "this repo keeps its refs as reftable or outside its git folder, which angerona can't read";
 
 // Whether the refs are anywhere but the git folder's files store. Like git,
@@ -101,7 +101,7 @@ pub const REFTABLE: &str =
 // unset. Which git runs the hook isn't known, so both readings must name the
 // files store. A value can also be a URI such as reftable://<path> or
 // files://<path>.
-pub fn reftable(repo: &gix::Repository) -> bool {
+fn reftable(repo: &gix::Repository) -> bool {
     let var = |name| env::var_os(name).map(|v| v.to_string_lossy().into_owned());
     let older = var("GIT_REFERENCE_BACKEND").or_else(|| {
         repo.config_snapshot()
@@ -137,19 +137,27 @@ fn own_files_store(repo: &gix::Repository, storage: &str) -> bool {
     named.is_some() && std::fs::canonicalize(common).ok() == named
 }
 
-// An error when a ref, or a folder of refs, is a symlink: git follows it, and
-// gix skips it without an error, or reads an old value from packed-refs. The
-// refs folder itself may be one, since gix follows that.
-pub fn no_symlinked_refs(repo: &gix::Repository) -> Result<(), Box<dyn Error>> {
-    let mut dirs = vec![repo.common_dir().join("refs"), repo.git_dir().join("refs")];
+// A folder's entries; none when there is no such folder.
+fn entries(dir: &Path) -> std::io::Result<Vec<fs::DirEntry>> {
+    match fs::read_dir(dir) {
+        Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
+            Ok(Vec::new())
+        }
+        entries => entries?.collect(),
+    }
+}
+
+// An error when a ref, or a folder of refs, is a symlink, in any worktree: git
+// follows it, and gix skips it without an error, or reads an old value from
+// packed-refs. The refs folder itself may be one, since gix follows that.
+fn no_symlinked_refs(repo: &gix::Repository) -> Result<(), Box<dyn Error>> {
+    let common = repo.common_dir();
+    let mut dirs = vec![common.join("refs"), repo.git_dir().join("refs")];
+    for tree in entries(&common.join("worktrees"))? {
+        dirs.push(tree.path().join("refs"));
+    }
     while let Some(dir) = dirs.pop() {
-        let entries = match fs::read_dir(&dir) {
-            // A linked worktree can have no refs folder of its own.
-            Err(e) if e.kind() == ErrorKind::NotFound => continue,
-            entries => entries?,
-        };
-        for entry in entries {
-            let entry = entry?;
+        for entry in entries(&dir)? {
             let kind = entry.file_type()?;
             if kind.is_symlink() {
                 let path = tilde(&entry.path().to_string_lossy());
@@ -167,11 +175,17 @@ pub fn no_symlinked_refs(repo: &gix::Repository) -> Result<(), Box<dyn Error>> {
 
 // The repository git would use in dir, with every config source, the git
 // binary's own too: gix runs git once to find it, as a git built with its own
-// prefix (Homebrew's, nix's) reads no /etc/gitconfig.
+// prefix (Homebrew's, nix's) reads no /etc/gitconfig. An error when gix would
+// read it otherwise than git does.
 pub fn open(dir: &Path) -> Result<gix::Repository, Box<dyn Error>> {
     let config = Config {
         git_binary: true,
         ..Config::all()
     };
-    Ok(open_at(&start(dir)?, config)?)
+    let repo = open_at(&start(dir)?, config)?;
+    if reftable(&repo) {
+        return Err(REFTABLE.into());
+    }
+    no_symlinked_refs(&repo)?;
+    Ok(repo)
 }

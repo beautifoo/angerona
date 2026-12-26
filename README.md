@@ -221,9 +221,9 @@ Exit 0 means nothing found, 1 means findings or an error.
 - A repo that keeps its refs as reftable (`git init --ref-format=reftable`)
   or outside its git folder: angerona can't read its refs, so the hook
   refuses its pushes and `scan` stops.
-- A repo with a symlink below `.git/refs`, such as one made with
-  `core.preferSymlinkRefs`: angerona can't read that ref, so the hook refuses
-  its pushes and `scan` stops.
+- A repo with a symlink below `.git/refs` or the refs of any worktree, such as
+  one made with `core.preferSymlinkRefs`: angerona can't read that ref, so the
+  hook refuses its pushes and `scan` stops.
 
 ## Tests
 

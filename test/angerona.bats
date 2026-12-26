@@ -1618,6 +1618,22 @@ side_branch() {
 	has "refs/remotes/origin/main is a symlink, which angerona can't read as a ref, refusing to push"
 }
 
+# Nothing the hook reads, but it opens a repo by scan's rule. The file beside
+# the worktree, such as Finder's .DS_Store, is none.
+@test "a push is refused when only another worktree's ref is a symlink" {
+	repo
+	commit a.txt hello
+	git worktree add -q "$BATS_TEST_TMPDIR/wt" -b wt
+	touch .git/worktrees/.DS_Store
+	git push -q origin main
+	git -C "$BATS_TEST_TMPDIR/wt" update-ref refs/worktree/keep HEAD
+	mv .git/worktrees/wt/refs/worktree/keep "$BATS_TEST_TMPDIR/keep"
+	ln -s "$BATS_TEST_TMPDIR/keep" .git/worktrees/wt/refs/worktree/keep
+	run git push origin main:side
+	[ "$status" -eq 1 ]
+	has "refs/worktree/keep is a symlink, which angerona can't read as a ref, refusing to push"
+}
+
 @test "scan refuses a symlinked folder of refs, from a linked worktree too" {
 	side_branch
 	mkdir "$BATS_TEST_TMPDIR/team"

@@ -79,7 +79,6 @@ fn findings(
     let mut heads = Vec::new();
     for tree in once(Ok(repo.clone())).chain(repo.worktrees_including_main()?) {
         let tree = tree?;
-        repo::no_symlinked_refs(&tree)?;
         let (own, head) = refs_and_head(&tree)
             .map_err(|e| format!("{}: {e}", tilde(&tree.git_dir().to_string_lossy())))?;
         refs.extend(own);
