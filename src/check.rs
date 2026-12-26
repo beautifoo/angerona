@@ -240,11 +240,11 @@ pub fn push_findings(
     m: &Matcher,
 ) -> Result<Vec<Finding>, Box<dyn Error>> {
     let mut found = Vec::new();
-    for (id, unpublished) in &out.commits {
-        found.extend(commit_findings(repo, *id, *unpublished, m)?);
-    }
-    for (id, unpublished) in &out.tags {
-        found.extend(tag_findings(repo, *id, *unpublished, m)?);
+    for &(kind, id, unpublished) in &out.history {
+        found.extend(match kind {
+            Kind::Tag => tag_findings(repo, id, unpublished, m)?,
+            _ => commit_findings(repo, id, unpublished, m)?,
+        });
     }
     for id in &out.blobs {
         found.extend(blob_findings(repo, *id, m)?);

@@ -40,6 +40,13 @@ pub fn parse_ref_line(line: &str) -> Option<RefLine> {
     })
 }
 
+// The objects the pushed refs name. A sha that is no id is an error.
+pub fn tips(refs: &[RefLine]) -> Result<Vec<ObjectId>, Box<dyn Error>> {
+    refs.iter()
+        .map(|r| Ok(ObjectId::from_hex(r.sha.as_bytes())?))
+        .collect()
+}
+
 // Whether gix reads the URL as git does. It doesn't percent-decode a file://
 // path, so it would list another repo (a git:// path with a % is left unasked
 // too, which only means more is scanned), and it can't run a remote helper,
@@ -168,7 +175,7 @@ pub fn read(repo: &gix::Repository, id: ObjectId) -> gix::Result<gix::ObjectDeta
 }
 
 // Git takes the commits in .git/shallow to have no parents.
-pub fn parents(
+fn parents(
     id: ObjectId,
     commit: &[u8],
     shallow: &HashSet<ObjectId>,
@@ -184,7 +191,7 @@ pub fn parents(
 
 // When a commit or tag was made, the date git log sorts by: the committer's
 // or the tagger's, in seconds; 0 when it can't be read, as git takes it.
-pub fn made_at(kind: Kind, data: &[u8], hash: gix::hash::Kind) -> i64 {
+fn made_at(kind: Kind, data: &[u8], hash: gix::hash::Kind) -> i64 {
     let who = match kind {
         Kind::Commit => CommitRefIter::from_bytes(data, hash).committer().ok(),
         Kind::Tag => TagRefIter::from_bytes(data, hash).tagger().ok().flatten(),
@@ -193,13 +200,14 @@ pub fn made_at(kind: Kind, data: &[u8], hash: gix::hash::Kind) -> i64 {
     who.and_then(|s| s.time().ok()).map_or(0, |t| t.seconds)
 }
 
-// What a push sends. `bool` says a commit is unpublished: no remote-tracking
-// ref of any remote reaches it; for a tag, the object a chain of tags ends at,
-// so a tree or blob counts as unpublished. `blobs` are the blobs and trees a
-// pushed ref names itself; a tag's own target is read with the tag.
+// What a push sends, or all a repo holds. `history` is its commits and tags,
+// newest first, as git log lists them. Its `bool` says a commit is
+// unpublished: no remote-tracking ref of any remote reaches it; for a tag, the
+// object a chain of tags ends at, so a tree or blob counts as unpublished.
+// `blobs` are the blobs and trees a tip names itself; a tag's own target is
+// read with the tag.
 pub struct Outgoing {
-    pub commits: Vec<(ObjectId, bool)>,
-    pub tags: Vec<(ObjectId, bool)>,
+    pub history: Vec<(Kind, ObjectId, bool)>,
     pub blobs: Vec<ObjectId>,
 }
 
@@ -215,13 +223,13 @@ fn peeled(repo: &gix::Repository, mut id: ObjectId) -> Result<ObjectId, Box<dyn 
     }
 }
 
-// The commits reachable from the pushed shas and not from what the remote
-// holds, as `git rev-list <tips> ^<held>` lists them, and every tag object on
-// the way, even one whose commit the remote holds. gix ignores grafts, so
-// repo::open refuses a repo with them.
+// The commits reachable from the tips and not from what the remote holds, as
+// `git rev-list <tips> ^<held>` lists them, and every tag object on the way,
+// even one whose commit the remote holds. gix ignores grafts, so repo::open
+// refuses a repo with them.
 pub fn outgoing(
     repo: &gix::Repository,
-    refs: &[RefLine],
+    tips: &[ObjectId],
     held: &[ObjectId],
 ) -> Result<Outgoing, Box<dyn Error>> {
     let hash = repo.object_hash();
@@ -231,52 +239,43 @@ pub fn outgoing(
         .unwrap_or_default();
     let (remote, published) = reach(repo, held, &ref_ids(repo, "refs/remotes/")?, &shallow);
 
-    let mut out = Outgoing {
-        commits: Vec::new(),
-        tags: Vec::new(),
-        blobs: Vec::new(),
-    };
-    // Each commit with the date git log sorts by.
-    let mut commits = Vec::new();
-    // Each object to read, and whether a pushed ref names it itself.
-    let mut stack = Vec::new();
-    for r in refs {
-        stack.push((ObjectId::from_hex(r.sha.as_bytes())?, true));
-    }
+    // Each commit and tag with the date git log sorts by.
+    let mut dated = Vec::new();
+    let mut blobs = Vec::new();
+    // Each object to read, and whether it is a tip itself.
+    let mut stack: Vec<_> = tips.iter().map(|&id| (id, true)).collect();
     let mut seen = HashSet::new();
-    while let Some((id, named)) = stack.pop() {
+    while let Some((id, tip)) = stack.pop() {
         if remote.contains(&id) || !seen.insert(id) {
             continue;
         }
         let o = read(repo, id)?;
-        match o.kind {
+        let end = match o.kind {
             Kind::Tag => {
                 let target = TagRefIter::from_bytes(&o.data, hash).target_id()?;
-                out.tags
-                    .push((id, !published.contains(&peeled(repo, target)?)));
                 stack.push((target, false));
+                peeled(repo, target)?
             }
             Kind::Commit => {
-                let unpublished = !published.contains(&id);
-                commits.push((made_at(o.kind, &o.data, hash), id, unpublished));
                 for p in parents(id, &o.data, &shallow, hash) {
                     stack.push((p, false));
                 }
+                id
             }
             Kind::Blob | Kind::Tree => {
-                if named {
-                    out.blobs.push(id);
+                if tip {
+                    blobs.push(id);
                 }
+                continue;
             }
-        }
+        };
+        let at = made_at(o.kind, &o.data, hash);
+        dated.push((at, (o.kind, id, !published.contains(&end))));
     }
-    // Newest first, as git log lists them; equal dates keep the walk's order.
-    commits.sort_by_key(|&(at, _, _)| Reverse(at));
-    out.commits = commits
-        .into_iter()
-        .map(|(_, id, unpublished)| (id, unpublished))
-        .collect();
-    Ok(out)
+    // Equal dates keep the walk's order.
+    dated.sort_by_key(|&(at, _)| Reverse(at));
+    let history = dated.into_iter().map(|(_, object)| object).collect();
+    Ok(Outgoing { history, blobs })
 }
 
 const HELD: u8 = 1;

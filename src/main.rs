@@ -52,7 +52,8 @@ fn check_push(remote: &str, url: &RemoteUrl) -> i32 {
         public: target.public,
     })
     .unwrap_or_else(|e| fail(&e));
-    let mut found = push::outgoing(&repo, &refs, &target.held)
+    let mut found = push::tips(&refs)
+        .and_then(|tips| push::outgoing(&repo, &tips, &target.held))
         .and_then(|out| check::push_findings(&repo, &out, &refs, &m))
         .unwrap_or_else(|e| {
             // Only the range the push sends: git backfill alone fetches the

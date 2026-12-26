@@ -1553,6 +1553,19 @@ HOOK='f() { if command -v angerona >/dev/null 2>&1; then angerona check-push "$@
 	[ "$commits" = "c.txt b.txt r.txt " ]
 }
 
+@test "a push lists tags between its commits, newest first" {
+	repo
+	export GIT_COMMITTER_DATE="946684800 +0000"
+	commit a.txt /Users/jdoe/a
+	export GIT_COMMITTER_DATE="978307200 +0000"
+	git tag -a v1 -m "from /Users/jdoe/t"
+	export GIT_COMMITTER_DATE="1009843200 +0000"
+	commit b.txt /Users/jdoe/b
+	run git push origin main v1
+	places=$(grep "home path" <<<"$output" | sed "s/ [0-9a-f]* / /; s/[: ][0-9].*//" | tr "\n" ",")
+	[ "$places" = "commit b.txt,tag message line,commit a.txt," ]
+}
+
 @test "scan says to edit a current file" {
 	repo
 	commit a.txt /Users/jdoe/x

@@ -4,7 +4,7 @@ use crate::{
     fix::{self, Fix},
     identity::Field,
     matcher::{Kind as HitKind, Matcher},
-    push::{made_at, parents, read},
+    push::{outgoing, read},
     repo,
     text::{blob_item, name_item},
     verdict::Verdict,
@@ -60,24 +60,20 @@ fn refs_and_head(tree: &gix::Repository) -> Result<(Vec<Ref>, Option<ObjectId>),
 fn findings(
     repo: &gix::Repository,
     m: &Matcher,
-    shallow: &HashSet<ObjectId>,
 ) -> Result<(Vec<Finding>, Vec<Finding>), Box<dyn Error>> {
-    let hash = repo.object_hash();
     let mut history = Vec::new();
     let mut current = Vec::new();
-    // Each object to read, and whether a remote-tracking ref reaches it.
-    let mut stack = Vec::new();
-    let mut tracked = Vec::new();
+    // Every worktree's HEAD, then what each ref names.
+    let mut tips = Vec::new();
     // A set, since every worktree lists the refs they share. gix leaves a
     // worktree with no gitdir file out of its list, and this can be one.
     let mut refs = BTreeSet::new();
-    let mut heads = Vec::new();
     for tree in once(Ok(repo.clone())).chain(repo.worktrees_including_main()?) {
         let tree = tree?;
         let (own, head) = refs_and_head(&tree)
             .map_err(|e| format!("{}: {e}", tilde(&tree.git_dir().to_string_lossy())))?;
         refs.extend(own);
-        heads.extend(head.map(|id| (id, false)));
+        tips.extend(head);
     }
     // A branch name a remote-tracking ref has is one a remote has; a pushed
     // branch gets one line, its local name's when it has one. A remote name
@@ -112,76 +108,42 @@ fn findings(
                 history.push(Finding::new(format!("ref {name}"), &h, fix));
             }
         }
-        if let Some(id) = target {
-            if name.starts_with("refs/remotes/") {
-                tracked.push((*id, true));
-            } else {
-                stack.push((*id, false));
-            }
-        }
+        tips.extend(*target);
     }
-    stack.extend(heads);
-    // On top, so all they reach is walked first: a commit a remote already
-    // has is first met, and marked, from there.
-    stack.extend(tracked);
-    let named: HashSet<ObjectId> = refs.iter().filter_map(|(_, id)| *id).collect();
-    // Each commit's and tag's findings, with the date git log sorts by.
-    let mut dated = Vec::new();
-    let mut seen = HashSet::new();
+    // All a push of every ref sends to a remote that holds nothing.
+    let out = outgoing(repo, &tips, &[])?;
+    // Whatever a tag holds is fixed by re-creating the tag, but its name by a
+    // new name.
+    let tag_fix = |mut f: Finding| {
+        if f.fix == Fix::Tag {
+            f.fix = Fix::ScannedTag;
+        }
+        f
+    };
+    for id in out.blobs {
+        history.extend(blob_findings(repo, id, m)?.into_iter().map(tag_fix));
+    }
     let mut commits = 0;
     let mut last = Instant::now();
-    while let Some((id, pushed)) = stack.pop() {
-        if !seen.insert(id) {
+    for (kind, id, unpublished) in out.history {
+        if kind == Kind::Tag {
+            history.extend(tag_findings(repo, id, true, m)?.into_iter().map(tag_fix));
             continue;
         }
-        let o = read(repo, id)?;
-        match o.kind {
-            Kind::Commit => {
-                let mut found = commit_findings(repo, id, true, m)?;
-                if pushed {
-                    found.iter_mut().for_each(|f| {
-                        f.fix = Fix::PushedCommit;
-                        f.at += " (pushed)";
-                    });
-                }
-                dated.push((made_at(o.kind, &o.data, hash), found));
-                stack.extend(
-                    parents(id, &o.data, shallow, hash)
-                        .into_iter()
-                        .map(|p| (p, pushed)),
-                );
-                commits += 1;
-                if last.elapsed() >= Duration::from_secs(2) {
-                    eprintln!("angerona: scanned {commits} commits...");
-                    last = Instant::now();
-                }
-            }
-            Kind::Tag => {
-                let mut found = tag_findings(repo, id, true, m)?;
-                // Whatever a tag holds is fixed by re-creating the tag, but its
-                // name by a new name.
-                for f in found.iter_mut().filter(|f| f.fix == Fix::Tag) {
-                    f.fix = Fix::ScannedTag;
-                }
-                dated.push((made_at(o.kind, &o.data, hash), found));
-                stack.push((
-                    gix::objs::TagRefIter::from_bytes(&o.data, hash).target_id()?,
-                    pushed,
-                ));
-            }
-            // One that only a tag object names is read with that tag.
-            Kind::Blob | Kind::Tree => {
-                if named.contains(&id) {
-                    let mut found = blob_findings(repo, id, m)?;
-                    found.iter_mut().for_each(|f| f.fix = Fix::ScannedTag);
-                    history.extend(found);
-                }
-            }
+        let mut found = commit_findings(repo, id, true, m)?;
+        if !unpublished {
+            found.iter_mut().for_each(|f| {
+                f.fix = Fix::PushedCommit;
+                f.at += " (pushed)";
+            });
+        }
+        history.extend(found);
+        commits += 1;
+        if last.elapsed() >= Duration::from_secs(2) {
+            eprintln!("angerona: scanned {commits} commits...");
+            last = Instant::now();
         }
     }
-    // Newest first, as git log lists them; equal dates keep the walk's order.
-    dated.sort_by_key(|(at, _)| Reverse(*at));
-    history.extend(dated.into_iter().flat_map(|(_, found)| found));
     if !repo.head()?.is_unborn() {
         for e in repo
             .head_commit()?
@@ -323,20 +285,14 @@ fn render_scan(plain: &[Finding], groups: &[Group]) -> String {
 // as far as the verdict keeps it. Any error reading the repo fails the scan,
 // never a clean result.
 pub fn run(repo: &gix::Repository, m: &Matcher, v: &Verdict) -> i32 {
-    let shallow: HashSet<ObjectId> = match repo.shallow_commits() {
-        Ok(ids) => ids.map(|v| v.iter().copied().collect()).unwrap_or_default(),
-        Err(e) => {
-            eprintln!("angerona: {e}");
-            return 1;
-        }
-    };
-    if !shallow.is_empty() {
+    // A .git/shallow that can't be read fails the walk below.
+    if repo.is_shallow().unwrap_or(false) {
         println!("{SHALLOW}");
     }
     if repo::partial(repo) {
         println!("{PARTIAL}");
     }
-    match findings(repo, m, &shallow) {
+    match findings(repo, m) {
         Ok((history, current)) => {
             let all: Vec<Finding> = history
                 .into_iter()
