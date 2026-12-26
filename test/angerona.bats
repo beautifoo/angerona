@@ -627,6 +627,22 @@ merge_tag() {
 	has "d/b.txt:1"
 }
 
+# There is no commit to amend: only the tag names the file.
+@test "a file that a tag names gets the fix for a tag" {
+	repo
+	commit a.txt hello
+	blob=$(printf '/Users/jdoe/x\n' | git hash-object -w --stdin)
+	git tag -a filetag -m release "$blob"
+	git tag light "$blob"
+	for tag in filetag light; do
+		run git push origin "$tag"
+		[ "$status" -eq 1 ]
+		has "home path /Users/jdoe"
+		has "fix: re-create the tag"
+		lacks "amend or rebase"
+	done
+}
+
 @test "a branch named after my login blocks" {
 	repo
 	git switch -q -c jdoe/fix

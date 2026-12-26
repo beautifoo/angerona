@@ -191,7 +191,8 @@ pub fn tag_findings(
 
 // A blob, read whole, or a tree: every file under it, by name and content,
 // since the push sends them all. A gitlink is a commit in another repo, so it
-// is skipped. Any other object gives nothing.
+// is skipped. Any other object gives nothing. No commit holds it here, so its
+// fix is the tag's.
 pub fn blob_findings(
     repo: &gix::Repository,
     id: ObjectId,
@@ -215,7 +216,7 @@ pub fn blob_findings(
     }
     let mut found = Vec::new();
     for item in &items {
-        found.extend(item_findings(m, &object, item, Fix::File));
+        found.extend(item_findings(m, &object, item, Fix::Tag));
     }
     Ok(found)
 }
