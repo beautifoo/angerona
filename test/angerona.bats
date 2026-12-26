@@ -250,6 +250,53 @@ push_unchecked() {
 	has "refs/heads/jdoe/fix  login jdoe"
 }
 
+# git stops at such a file only in the repos its includeIf applies to.
+@test "a public push is refused when a config file can't be read" {
+	repo
+	commit a.txt me@home.example
+	printf '[user\n\temail = me@home.example\n' >"$BATS_TEST_TMPDIR/work.gitconfig"
+	run git push origin main
+	[ "$status" -eq 1 ]
+	has "can't read $BATS_TEST_TMPDIR/work.gitconfig, a git config file that may hold an email of yours"
+}
+
+@test "a private push goes through when a config file can't be read" {
+	repo
+	commit a.txt me@home.example
+	printf '[user\n' >"$BATS_TEST_TMPDIR/work.gitconfig"
+	ANGERONA_TEST_VISIBILITY=private run git push origin main
+	[ "$status" -eq 0 ]
+}
+
+@test "scan stops when a config file can't be read" {
+	repo
+	commit a.txt hello
+	chmod 000 "$BATS_TEST_TMPDIR/work.gitconfig"
+	run "$AG" scan
+	[ "$status" -eq 1 ]
+	has "can't read $BATS_TEST_TMPDIR/work.gitconfig"
+}
+
+@test "an include that isn't there refuses nothing" {
+	rm "$BATS_TEST_TMPDIR/work.gitconfig"
+	repo
+	commit a.txt hello
+	run git push origin main
+	[ "$status" -eq 0 ]
+}
+
+# From the real home folder up to / and down again: no test writes in there.
+@test "an email in a ~user/ include is found" {
+	mv "$BATS_TEST_TMPDIR/work.gitconfig" "$BATS_TEST_TMPDIR/mine.gitconfig"
+	git config --global includeIf.gitdir:/nonexistent/.path \
+		"~$(id -un)/../../../../../../..$BATS_TEST_TMPDIR/mine.gitconfig"
+	repo
+	commit a.txt "mail me@home.example"
+	run git push origin main
+	[ "$status" -eq 1 ]
+	has "a.txt:1  email me@home.example"
+}
+
 @test "a repo email set by includeIf is not reported" {
 	git config --global "includeIf.gitdir:$BATS_TEST_TMPDIR/r/.path" "$BATS_TEST_TMPDIR/corp.gitconfig"
 	git config --file "$BATS_TEST_TMPDIR/corp.gitconfig" user.email work@corp.example
@@ -1708,6 +1755,15 @@ good_setup() {
 	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
 	[ "$status" -eq 0 ]
 	lacks "problem:"
+}
+
+@test "doctor flags a config file it can't read" {
+	only_git
+	good_setup
+	printf '[user\n' >"$BATS_TEST_TMPDIR/work.gitconfig"
+	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
+	[ "$status" -eq 1 ]
+	has "problem: can't read $BATS_TEST_TMPDIR/work.gitconfig"
 }
 
 @test "doctor flags a missing useConfigOnly" {

@@ -48,7 +48,8 @@ fn check_push(remote: &str, url: &str) -> i32 {
     let target = push::resolve(&repo, remote, url, ask_if_public);
     let (m, v) = matcher_and_verdict(Mode::Push {
         public: target.public,
-    });
+    })
+    .unwrap_or_else(|e| fail(&e));
     let mut found = push::outgoing(&repo, &refs, &target.held)
         .and_then(|out| check::push_findings(&repo, &out, &refs, &m))
         .unwrap_or_else(|e| {
@@ -83,11 +84,22 @@ fn check_push(remote: &str, url: &str) -> i32 {
 }
 
 // The verdict on which email a finding may name in this mode, and a matcher
-// for your details and the emails it says to look for.
-fn matcher_and_verdict(mode: Mode) -> (matcher::Matcher, Verdict) {
-    let details = details::discover(&details::machine());
+// for your details and the emails it says to look for. An error when a git
+// config file can't be read, except on a push to a repo that isn't public,
+// where no email is checked.
+fn matcher_and_verdict(mode: Mode) -> Result<(matcher::Matcher, Verdict), String> {
+    let machine = details::machine();
+    if !matches!(mode, Mode::Push { public: false })
+        && let Some(file) = details::unreadable_configs(&machine.config_files).first()
+    {
+        let file = details::tilde(file);
+        return Err(format!(
+            "can't read {file}, a git config file that may hold an email of yours (git config --list --file {file} says why)"
+        ));
+    }
+    let details = details::discover(&machine);
     let v = Verdict::new(details::email_facts(&details), mode);
-    (matcher::Matcher::new(&details, &v.emails_to_match()), v)
+    Ok((matcher::Matcher::new(&details, &v.emails_to_match()), v))
 }
 
 // A URL that can never be probed is asked about on every push, and nothing
@@ -100,15 +112,15 @@ fn ask_if_public(url: &str) -> bool {
 
 // angerona scan: run by hand in a repo before it goes public.
 fn scan(all_emails: bool) -> i32 {
-    let repo = match repo::open(Path::new(".")) {
-        Ok(r) => r,
+    let opened = repo::open(Path::new("."))
+        .and_then(|repo| Ok((repo, matcher_and_verdict(Mode::Scan { all_emails })?)));
+    match opened {
+        Ok((repo, (m, v))) => scan::run(&repo, &m, &v),
         Err(e) => {
             eprintln!("angerona: {e}");
-            return 1;
+            1
         }
-    };
-    let (m, v) = matcher_and_verdict(Mode::Scan { all_emails });
-    scan::run(&repo, &m, &v)
+    }
 }
 
 const USAGE: &str =

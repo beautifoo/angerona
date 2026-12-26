@@ -226,6 +226,9 @@ Exit 0 means nothing found, 1 means findings or an error.
   hook refuses its pushes and `scan` stops.
 - A repo with grafts (`.git/info/grafts` or `GIT_GRAFT_FILE`): angerona would
   miss the commits they add, so the hook refuses its pushes and `scan` stops.
+- A git config file that is there but can't be read, such as one with a syntax
+  error: it may hold an email of yours, so the hook refuses every push to a
+  public repo and `scan` stops, until you fix it. `angerona doctor` names it.
 
 ## Tests
 

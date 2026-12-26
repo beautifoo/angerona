@@ -1,6 +1,8 @@
 use crate::verdict::{EmailFacts, Outside};
+use gix::config::path::interpolate::{Context, home_for_user};
 use std::{
     env, fs,
+    io::ErrorKind,
     path::{Path, PathBuf},
     process::Command,
 };
@@ -272,11 +274,18 @@ pub fn weak_login(l: &str) -> bool {
     l.chars().count() < 3 || GENERIC_LOGINS.contains(&l.to_lowercase().as_str())
 }
 
-fn expand_tilde(p: &str) -> PathBuf {
-    match (p.strip_prefix("~/"), home_dir()) {
-        (Some(rest), Some(home)) => home.join(rest),
-        _ => PathBuf::from(p),
+// Each config file git may read that is there but can't be read, once: an email
+// in it would go unchecked, and git itself stops at it only in the repos it
+// applies to.
+pub fn unreadable_configs(files: &[PathBuf]) -> Vec<String> {
+    let mut once: Vec<String> = Vec::new();
+    for path in reached_files(files).unreadable {
+        let path = path.display().to_string();
+        if !once.contains(&path) {
+            once.push(path);
+        }
     }
+    once
 }
 
 // Every value of the key in the files and in everything they include, with
@@ -306,7 +315,7 @@ pub fn config_values(files: &[PathBuf], key: &str) -> Vec<(String, String)> {
 // it goes through an includeIf, so that only some repos read it.
 pub fn files_once(files: &[PathBuf]) -> Vec<(PathBuf, bool)> {
     let mut once: Vec<(PathBuf, PathBuf, bool)> = Vec::new();
-    for (path, conditional) in reached_files(files) {
+    for (path, conditional) in reached_files(files).read {
         let real = fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
         match once.iter_mut().find(|(r, _, _)| *r == real) {
             Some((_, _, c)) => *c |= conditional,
@@ -316,40 +325,62 @@ pub fn files_once(files: &[PathBuf]) -> Vec<(PathBuf, bool)> {
     once.into_iter().map(|(_, path, c)| (path, c)).collect()
 }
 
-// Each file reached, with whether an includeIf is on the way. A file
-// included twice comes twice, as git reads it twice. The include chain ends
-// loops, and git stops at the same depth.
-fn reached_files(files: &[PathBuf]) -> Vec<(PathBuf, bool)> {
-    let mut found = Vec::new();
+// The files the include walk came to: each one read, with whether an includeIf
+// is on the way, and each one that is there but can't be read.
+#[derive(Default)]
+struct Reached {
+    read: Vec<(PathBuf, bool)>,
+    unreadable: Vec<PathBuf>,
+}
+
+// A file included twice comes twice, as git reads it twice. The include chain
+// ends loops, and git stops at the same depth.
+fn reached_files(files: &[PathBuf]) -> Reached {
+    let mut found = Reached::default();
     for file in files {
         reach(file, false, &mut Vec::new(), &mut found);
     }
     found
 }
 
-fn reach(
-    path: &Path,
-    conditional: bool,
-    chain: &mut Vec<PathBuf>,
-    found: &mut Vec<(PathBuf, bool)>,
-) {
+fn reach(path: &Path, conditional: bool, chain: &mut Vec<PathBuf>, found: &mut Reached) {
     let real = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     if chain.contains(&real) || chain.len() > 10 {
+        return;
+    }
+    // git goes on without a file that isn't there.
+    if fs::metadata(path)
+        .is_err_and(|e| matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory))
+    {
         return;
     }
     let Ok(config) =
         gix::config::File::from_path_no_includes(path.to_path_buf(), gix::config::Source::User)
     else {
+        found.unreadable.push(path.to_path_buf());
         return;
     };
-    found.push((path.to_path_buf(), conditional));
+    found.read.push((path.to_path_buf(), conditional));
     let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
+    let home = home_dir();
     chain.push(real);
     for (name, under_if) in [("include", false), ("includeIf", true)] {
         for section in config.sections_by_name(name).into_iter().flatten() {
             for value in section.values("path") {
-                let included = dir.join(expand_tilde(&value.to_string()));
-                reach(&included, conditional || under_if, chain, found);
+                let written = dir.join(value.to_string());
+                // As git expands it, ~user/ too. No such user is an error in
+                // git as well.
+                // shortcut: so is %(prefix)/ here, the folder git was built
+                // for; ask git for it if someone includes a file from there.
+                let expanded = gix::config::Path::from(value).interpolate(Context {
+                    git_install_dir: None,
+                    home_dir: home.as_deref(),
+                    home_for_user: Some(home_for_user),
+                });
+                match expanded {
+                    Ok(p) => reach(&dir.join(p), conditional || under_if, chain, found),
+                    Err(_) => found.unreadable.push(written),
+                }
             }
         }
     }

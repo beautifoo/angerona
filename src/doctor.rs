@@ -76,6 +76,12 @@ pub fn run() -> i32 {
     let details = details::discover(&machine);
     let facts = details::email_facts(&details);
     check_gits(&mut problems, &mut notes);
+    for file in details::unreadable_configs(&machine.config_files) {
+        let file = details::tilde(&file);
+        problems += &format!(
+            "can't read {file}, a git config file that may hold an email of yours, so the hook refuses every push to a public repo; fix: git config --list --file {file} says why\n"
+        );
+    }
     check_identity(&facts.outside, &mut problems, &mut notes);
     let found = check_hook(&machine, &mut problems, &mut notes);
     check_signing_key(&machine, &mut problems);
