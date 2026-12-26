@@ -250,6 +250,27 @@ push_unchecked() {
 	has "refs/heads/jdoe/fix  login jdoe"
 }
 
+# git commits with these before user.email.
+@test "an email set only as author.email or committer.email is found" {
+	git config --file "$BATS_TEST_TMPDIR/work.gitconfig" author.email me@author.example
+	git config --file "$BATS_TEST_TMPDIR/work.gitconfig" committer.email me@committer.example
+	repo
+	commit a.txt "me@author.example, me@committer.example"
+	run git push origin main
+	[ "$status" -eq 1 ]
+	has "a.txt:1  email me@author.example"
+	has "a.txt:1  email me@committer.example"
+}
+
+@test "a commit under a name set only as author.name is yours" {
+	git config --file "$BATS_TEST_TMPDIR/work.gitconfig" author.name 'Jane Q Public'
+	repo
+	GIT_AUTHOR_NAME='Jane Q Public' GIT_AUTHOR_EMAIL=old@gone.example commit a.txt hello
+	run git push origin main
+	[ "$status" -eq 1 ]
+	has "author  email old@gone.example"
+}
+
 # git stops at such a file only in the repos its includeIf applies to.
 @test "a public push is refused when a config file can't be read" {
 	repo
@@ -1782,6 +1803,15 @@ good_setup() {
 	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
 	[ "$status" -eq 1 ]
 	has "+<user>@users.noreply.github.com"
+}
+
+@test "doctor flags a real global committer.email" {
+	only_git
+	good_setup
+	git config --global committer.email me@real.example
+	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
+	[ "$status" -eq 1 ]
+	has "problem: the committer.email me@real.example is a real address"
 }
 
 @test "doctor flags a signing key set as an email" {

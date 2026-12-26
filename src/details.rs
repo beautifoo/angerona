@@ -439,6 +439,15 @@ pub fn is_address(text: &str) -> bool {
         .is_some_and(|(local, domain)| !local.is_empty() && !domain.is_empty())
 }
 
+// Every email or name in the files that git may commit with: an author or
+// committer one goes before user's.
+fn identity_values(m: &Machine, name: &str) -> Vec<(String, String)> {
+    ["user", "author", "committer"]
+        .iter()
+        .flat_map(|section| config_values(&m.config_files, &format!("{section}.{name}")))
+        .collect()
+}
+
 // Gathers every email, the home path, login and host names, and says in weak
 // which login or host was left out for being too common.
 pub fn discover(m: &Machine) -> Details {
@@ -447,7 +456,7 @@ pub fn discover(m: &Machine) -> Details {
         .iter()
         .map(|e| (e.clone(), "environment".to_string()))
         .collect();
-    found.extend(config_values(&m.config_files, "user.email"));
+    found.extend(identity_values(m, "email"));
     let mut emails: Vec<(String, String)> = Vec::new();
     for (email, place) in found {
         let email = email.trim().to_lowercase();
@@ -460,7 +469,7 @@ pub fn discover(m: &Machine) -> Details {
     // names: a one-word one may be an upstream stranger's too.
     let mut weak = Vec::new();
     let mut names: Vec<String> = Vec::new();
-    let config_names = config_values(&m.config_files, "user.name");
+    let config_names = identity_values(m, "name");
     for name in m
         .env_names
         .iter()

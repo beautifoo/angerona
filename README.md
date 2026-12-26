@@ -58,10 +58,11 @@ angerona doctor
 ```
 
 `doctor` prints problems, each with its fix, and notes. It checks
-`user.useConfigOnly`, a noreply `user.email` outside any repo (the system
-config counts too), an identity per host with `includeIf`, the hook, that
-angerona can be found on your PATH, a signing key that is an email, a machine
-name missing or too short or generic to match, and your git version.
+`user.useConfigOnly`, a noreply `user.email`, `author.email` and
+`committer.email` outside any repo (the system config counts too), an identity
+per host with `includeIf`, the hook, that angerona can be found on your PATH, a
+signing key that is an email, a machine name missing or too short or generic to
+match, a config file it can't read, and your git version.
 It reads your system, XDG and global git config with every file they
 include, from outside any repo, so a hook or email kept in an included
 dotfiles file counts, and one an `includeIf` sets only for some folders or
@@ -93,16 +94,17 @@ file, remove the two `hook.angerona` lines there.
 
 All of it is found on the machine, with nothing to list by hand.
 
-- **Emails:** every `user.email` in every git config file, including each
-  `include` and `includeIf` whatever its condition, plus `EMAIL`,
-  `GIT_AUTHOR_EMAIL` and `GIT_COMMITTER_EMAIL`. A noreply address (GitHub's
-  `<id>+<user>@users.noreply.github.com` and the like) is safe to publish and
-  never counts. An email set in no git config on this machine is caught only as
-  the committer of an unpublished commit, the tagger of a tag on one, or in an
-  author, committer or tagger field under one of your full git names
-  (`user.name`, two words or more).
-  The repo's own email, the email git uses in this repo, when it differs from
-  the one git uses outside any repo, is never reported in that repo: it is
+- **Emails:** every `user.email`, `author.email` and `committer.email` in every
+  git config file, including each `include` and `includeIf` whatever its
+  condition, plus `EMAIL`, `GIT_AUTHOR_EMAIL` and `GIT_COMMITTER_EMAIL`. A
+  noreply address (GitHub's `<id>+<user>@users.noreply.github.com` and the
+  like) is safe to publish and never counts. An email set in no git config on
+  this machine is caught only as the committer of an unpublished commit, the
+  tagger of a tag on one, or in an author, committer or tagger field under one
+  of your full git names (`user.name`, `author.name` or `committer.name`, two
+  words or more).
+  The repo's own email, the `user.email` git uses in this repo, when it differs
+  from the one git uses outside any repo, is never reported in that repo: it is
   the identity the repo is meant to carry. A repo that sets none gets the one
   git uses outside any repo, which is still reported. Your other emails still
   are.

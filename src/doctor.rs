@@ -103,24 +103,15 @@ fn check_identity(outside: &Outside, problems: &mut String, notes: &mut String) 
         *problems += "user.useConfigOnly is not true, so git guesses an email from your host name; fix: git config set --global user.useConfigOnly true\n";
     }
 
-    match outside {
-        Outside::Set(email) if !details::is_noreply(email) => {
+    for key in ["user.email", "author.email", "committer.email"] {
+        if let Some(email) = git_outside(key).filter(|e| !details::is_noreply(e)) {
             *problems += &format!(
-                "the user.email {email} is a real address, and git commits with it in any repo that sets none; fix: set it to your noreply form <id>+<user>@users.noreply.github.com (one per host, see includeIf)\n"
+                "the {key} {email} is a real address, and git commits with it in any repo that sets none; fix: set it to your noreply form <id>+<user>@users.noreply.github.com (one per host, see includeIf)\n"
             );
         }
-        // GitFailed can be an address that is not UTF-8: read it as text.
-        Outside::GitFailed => {
-            if let Some(email) = git_outside("user.email").filter(|e| !details::is_noreply(e)) {
-                *problems += &format!(
-                    "the user.email {email} is a real address, and git commits with it in any repo that sets none; fix: set it to your noreply form <id>+<user>@users.noreply.github.com (one per host, see includeIf)\n"
-                );
-            }
-        }
-        Outside::Set(_) => {}
-        Outside::Unset => {
-            *notes += "no global user.email: with useConfigOnly, git refuses to commit in a repo that sets none; set one per host in an includeIf file as <id>+<user>@users.noreply.github.com\n";
-        }
+    }
+    if matches!(outside, Outside::Unset) {
+        *notes += "no global user.email: with useConfigOnly, git refuses to commit in a repo that sets none; set one per host in an includeIf file as <id>+<user>@users.noreply.github.com\n";
     }
 
     let includes = git_outside_config(&["--get-regexp", "^includeif\\."])
