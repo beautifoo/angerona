@@ -25,6 +25,10 @@ fn git_set(key: &str, value: &str) -> Result<(), String> {
 // Writes the pre-push hook into the global git config. Exits 1, writing
 // nothing, when git would never run the hook, or when it could not be written.
 pub fn run() -> i32 {
+    if let Some(problem) = doctor::broken_config() {
+        eprintln!("angerona: {problem}");
+        return 1;
+    }
     if let Some(why) = doctor::git_skips_hooks() {
         eprintln!(
             "angerona: {why}, so git would never run the hook; run angerona doctor for the fix"

@@ -1899,6 +1899,30 @@ good_setup() {
 	has "problem: can't read $BATS_TEST_TMPDIR/work.gitconfig"
 }
 
+# git runs nothing then, not even git --version, so any other line would be a
+# guess.
+@test "doctor shows only git's error for a global config git can't read" {
+	only_git
+	good_setup
+	printf '[user\n' >>"$GIT_CONFIG_GLOBAL"
+	PATH=$BATS_TEST_TMPDIR/bin run "$AG" doctor
+	[ "$status" -eq 1 ]
+	has "problem: git can't read its own config, so it runs nothing: fatal: bad config line"
+	has "in file $GIT_CONFIG_GLOBAL"
+	[ "${#lines[@]}" -eq 1 ]
+}
+
+@test "setup shows git's error for a global config git can't read" {
+	only_git
+	printf '[user\n' >>"$GIT_CONFIG_GLOBAL"
+	before=$(cat "$GIT_CONFIG_GLOBAL")
+	PATH=$BATS_TEST_TMPDIR/bin run "$AG" setup
+	[ "$status" -eq 1 ]
+	has "git can't read its own config, so it runs nothing: fatal: bad config line"
+	lacks "skips config hooks"
+	[ "$(cat "$GIT_CONFIG_GLOBAL")" = "$before" ]
+}
+
 @test "doctor flags a missing useConfigOnly" {
 	only_git
 	good_setup

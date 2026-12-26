@@ -4,7 +4,7 @@ use std::{
     env, fs,
     io::ErrorKind,
     path::{Path, PathBuf},
-    process::Command,
+    process::{Command, Output},
 };
 
 // Logins and host names too common to mean you; matching them would flag
@@ -387,18 +387,27 @@ fn reach(path: &Path, conditional: bool, chain: &mut Vec<PathBuf>, found: &mut R
     chain.pop();
 }
 
-// Your emails and raw login from d, and the user.email git uses in the repo it
-// runs in, with every includeIf resolved there, and the one it uses outside
-// any repo: from / with no GIT_DIR, so every config file and plain include
-// counts and no includeIf on a gitdir or branch matches. The verdict decides.
-pub fn email_facts(d: &Details) -> EmailFacts {
-    let outside = Command::new("git")
-        .args(["config", "--get", "user.email"])
+// git config on the system, XDG and global files and what they include, read
+// as git reads them outside any repo: from / with no GIT_DIR, so a plain
+// include counts and no includeIf on a gitdir or branch matches. Not
+// --global: with ~/.gitconfig there, git reads only that file for it. None
+// when git can't run.
+pub fn git_config_outside(args: &[&str]) -> Option<Output> {
+    Command::new("git")
+        .args(["config", "--includes"])
+        .args(args)
         .current_dir("/")
         .env_remove("GIT_DIR")
         .env_remove("GIT_WORK_TREE")
         .output()
         .ok()
+}
+
+// Your emails and raw login from d, and the user.email git uses in the repo it
+// runs in, with every includeIf resolved there, and the one it uses outside
+// any repo. The verdict decides.
+pub fn email_facts(d: &Details) -> EmailFacts {
+    let outside = git_config_outside(&["--get", "user.email"])
         .and_then(|out| {
             let line = String::from_utf8(out.stdout).ok()?.trim().to_lowercase();
             match out.status.code() {

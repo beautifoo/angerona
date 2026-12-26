@@ -1,12 +1,13 @@
 use crate::{
-    details, setup,
+    details::{self, git_config_outside},
+    setup,
     verdict::{self, EmailFacts, Outside},
 };
 use std::{
     env, fs,
     os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
-    process::{Command, Output},
+    process::Command,
 };
 
 const NEW_GIT: &str = "install git 2.54 or later, e.g. brew install git";
@@ -15,19 +16,16 @@ fn executable(path: &Path) -> bool {
     fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
 }
 
-// git config on the system, XDG and global files and what they include, read
-// as a push from any repo reads them: from / with no GIT_DIR, so a plain
-// include counts and no includeIf on a gitdir or branch matches. Not
-// --global: with ~/.gitconfig there, git reads only that file for it.
-fn git_outside_config(args: &[&str]) -> Option<Output> {
-    Command::new("git")
-        .args(["config", "--includes"])
-        .args(args)
-        .current_dir("/")
-        .env_remove("GIT_DIR")
-        .env_remove("GIT_WORK_TREE")
-        .output()
-        .ok()
+// git's own error when it can't read the config it needs everywhere: then it
+// dies (exit 128) whatever it is asked, even its version.
+pub fn broken_config() -> Option<String> {
+    let out = git_config_outside(&["--list"]).filter(|o| o.status.code() == Some(128))?;
+    let error = String::from_utf8_lossy(&out.stderr);
+    let error = error.trim().replace('\n', "; ");
+    Some(format!(
+        "git can't read its own config, so it runs nothing: {}; fix: correct that file",
+        details::tilde_within(&error)
+    ))
 }
 
 // One file's keys and values as git reads them, its includes left out: git
@@ -54,7 +52,7 @@ fn git_file_entries(file: &Path) -> Vec<(String, Option<String>)> {
 // The value of one git config key outside any repo; None when unset or git
 // can't run.
 fn git_outside(key: &str) -> Option<String> {
-    let out = git_outside_config(&["--get", key])?;
+    let out = git_config_outside(&["--get", key])?;
     let value = String::from_utf8_lossy(&out.stdout).trim().to_string();
     (out.status.success() && !value.is_empty()).then_some(value)
 }
@@ -62,7 +60,7 @@ fn git_outside(key: &str) -> Option<String> {
 // A boolean as git reads it outside any repo, with yes, on or 1 for true;
 // false when unset.
 fn git_outside_true(key: &str) -> bool {
-    git_outside_config(&["--type=bool", "--get", key])
+    git_config_outside(&["--type=bool", "--get", key])
         .is_some_and(|o| String::from_utf8_lossy(&o.stdout).trim() == "true")
 }
 
@@ -70,6 +68,11 @@ fn git_outside_true(key: &str) -> bool {
 // problem with the command that fixes it. Exits 1 when there is a problem;
 // notes alone don't fail.
 pub fn run() -> i32 {
+    // Every other check would ask git, and guess.
+    if let Some(problem) = broken_config() {
+        println!("angerona: problem: {problem}");
+        return 1;
+    }
     let mut problems = String::new();
     let mut notes = String::new();
     let machine = details::machine();
@@ -114,7 +117,7 @@ fn check_identity(outside: &Outside, problems: &mut String, notes: &mut String) 
         *notes += "no global user.email: with useConfigOnly, git refuses to commit in a repo that sets none; set one per host in an includeIf file as <id>+<user>@users.noreply.github.com\n";
     }
 
-    let includes = git_outside_config(&["--get-regexp", "^includeif\\."])
+    let includes = git_config_outside(&["--get-regexp", "^includeif\\."])
         .is_some_and(|o| o.status.success() && !o.stdout.is_empty());
     if !includes {
         *notes += "no includeIf in your global git config; give each host its own email with includeIf \"hasconfig:remote.*.url:git@<host>:*/**\" and a path to a file that sets user.email\n";
@@ -130,11 +133,11 @@ fn check_hook(
 ) -> Option<String> {
     // git itself says which command it runs, and from which file, for every
     // repo outside an includeIf's folders: from / no includeIf applies.
-    let used = git_outside_config(&["--show-origin", "-z", "--get", "hook.angerona.command"])
+    let used = git_config_outside(&["--show-origin", "-z", "--get", "hook.angerona.command"])
         .filter(|o| o.status.success())
         .map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
     // The event takes several values, and an empty one clears those before it.
-    let events = git_outside_config(&["--get-all", "hook.angerona.event"])
+    let events = git_config_outside(&["--get-all", "hook.angerona.event"])
         .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
         .unwrap_or_default();
     let on_push = events

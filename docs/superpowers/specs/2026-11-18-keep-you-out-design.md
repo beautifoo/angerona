@@ -96,6 +96,7 @@ Run by hand in an existing repo, typically before making it public. Checks every
 
 Checks and prints what to fix. It reads the system, XDG and global config with every plain `include`, from `/` with no `GIT_DIR`, as a push does, so no `includeIf` on a gitdir or branch matches (one on `hasconfig:remote.*.url` only when those files themselves name a matching remote):
 
+- git can read its own config. When it can't, git runs nothing, not even `git --version`, so `doctor` prints git's error as its one problem and stops, and `setup` prints it and writes nothing (2026-12-26).
 - Every config file, `includeIf` ones too, can be read.
 - `user.useConfigOnly = true` (stops git guessing `login@host`).
 - An identity per host via `includeIf` (gitdir or `hasconfig:remote.*.url`).
