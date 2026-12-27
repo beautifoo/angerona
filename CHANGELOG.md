@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.1.5
+
+`angerona scan`:
+
+- For a detail in the author, committer or message of a commit that a
+  remote already has, the fix now says that only a rewrite with a force
+  push takes it out, and that pull requests, forks and clones keep the
+  old commits. Before, it told you to fix it in a new commit, which
+  can't change an old one. The fix for a file is the same as before.
+
 ## v0.1.4
 
 The pre-push hook and `angerona scan`:
