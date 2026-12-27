@@ -133,7 +133,11 @@ fn findings(
         let mut found = commit_findings(repo, id, true, m)?;
         if !unpublished {
             found.iter_mut().for_each(|f| {
-                f.fix = Fix::PushedCommit;
+                f.fix = if f.fix == Fix::File {
+                    Fix::PushedCommit
+                } else {
+                    Fix::PushedHistory
+                };
                 f.at += " (pushed)";
             });
         }
@@ -221,7 +225,7 @@ fn group(all: Vec<Finding>, v: &Verdict) -> (Vec<Finding>, Vec<Group>) {
             }
         };
         let g = &mut groups[i];
-        let pushed = usize::from(f.fix == Fix::PushedCommit);
+        let pushed = usize::from(f.fix == Fix::PushedHistory);
         let new = usize::from(g.counted.insert((field, hash.clone())));
         match g
             .fields
@@ -236,7 +240,7 @@ fn group(all: Vec<Finding>, v: &Verdict) -> (Vec<Finding>, Vec<Group>) {
         }
         g.last = hash;
         // A mixed group keeps both fixes: a rewrite for what no remote has,
-        // a new commit for what one does.
+        // the pushed one for what one does.
         if !g.fixes.contains(&f.fix) {
             g.fixes.push(f.fix);
         }

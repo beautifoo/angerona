@@ -16,7 +16,10 @@ pub enum Fix {
     Current,
     // Offline, scan can't tell which tags a remote has, so one fix covers both.
     ScannedTag,
+    // In a commit a remote has: a file, then all that a new commit can't
+    // change (author, committer, message, other headers).
     PushedCommit,
+    PushedHistory,
     // A remote has the branch: rename it there, pushing the remote's own branch
     // to the new name and deleting the old one, so none of its commits is lost.
     PushedBranch,
@@ -43,6 +46,7 @@ impl Fix {
             | Fix::Current
             | Fix::ScannedTag
             | Fix::PushedCommit
+            | Fix::PushedHistory
             | Fix::PushedBranch => false,
         }
     }
@@ -77,6 +81,9 @@ impl fmt::Display for Fix {
             }
             Fix::PushedCommit => {
                 "already pushed: fix it in a new commit; a rewrite needs a force push, and everyone who has the old commits must re-clone or rebase onto the new ones, never merge them back"
+            }
+            Fix::PushedHistory => {
+                "already pushed: a new commit can't change this, only a rewrite with a force push; pull requests, forks and clones keep the old commits, and everyone who has them must re-clone or rebase onto the new ones, never merge them back"
             }
             Fix::PushedBranch => {
                 "a remote has this name: fetch, then rename it there: git push <remote> <remote>/<name>:refs/heads/<new> :refs/heads/<name>"

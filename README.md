@@ -192,9 +192,11 @@ your git name, or when they look machine-guessed from your login, as an old mach
 `<login>@host.local`); `angerona scan --all-emails` lists them all. It changes nothing:
 it reports, and tells you how to fix it. History is fixed with `git filter-repo`, keeping its mailmap file
 outside the repo so the old address isn't published. A commit a remote already
-has is marked `(pushed)` and gets a new commit instead, since a rewrite needs
-a force push, and everyone who has the old commits must re-clone or rebase
-onto the new ones. scan counts a commit as pushed only when a remote-tracking
+has is marked `(pushed)`. A file in it is fixed in a new commit instead, since
+a rewrite needs a force push, and everyone who has the old commits must
+re-clone or rebase onto the new ones. An author, committer or message can only
+be fixed with that rewrite, and pull requests, forks and clones keep the old
+commits. scan counts a commit as pushed only when a remote-tracking
 branch of this clone reaches it, so it says to run `git fetch --all` first
 when it advises a rewrite.
 A current file is edited and committed. A shallow clone gets a

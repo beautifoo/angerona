@@ -1309,12 +1309,13 @@ HOOK='f() { if command -v angerona >/dev/null 2>&1; then angerona check-push "$@
 	has "current a.txt:1  email me%40home.example"
 }
 
-@test "scan says to fix a pushed commit in a new commit" {
+@test "scan says to fix a pushed file in a new commit" {
 	repo
 	commit a.txt /Users/jdoe/x
 	push_unchecked main
 	run "$AG" scan
 	has "already pushed: fix it in a new commit; a rewrite needs a force push, and everyone who has the old commits must re-clone or rebase onto the new ones, never merge them back"
+	lacks "a new commit can't change this"
 	lacks "filter-repo"
 	lacks "amend or rebase"
 }
@@ -1370,7 +1371,7 @@ HOOK='f() { if command -v angerona >/dev/null 2>&1; then angerona check-push "$@
 	lacks "b.txt:1 (pushed)"
 }
 
-@test "scan says to fix a pushed-only email in a new commit" {
+@test "scan says only a rewrite takes out a pushed email" {
 	repo
 	printf 'one\n' >a.txt
 	git add a.txt
@@ -1378,9 +1379,22 @@ HOOK='f() { if command -v angerona >/dev/null 2>&1; then angerona check-push "$@
 	push_unchecked main
 	run "$AG" scan
 	has "email jdoe@old-mac.local: committer in 1 commit (1 pushed)"
-	has "already pushed"
+	has "already pushed: a new commit can't change this, only a rewrite with a force push; pull requests, forks and clones keep the old commits, and everyone who has them must re-clone or rebase onto the new ones, never merge them back"
+	lacks "fix it in a new commit"
 	lacks "rebase -i"
 	lacks "filter-repo"
+}
+
+@test "scan says only a rewrite takes out a detail in a pushed message" {
+	repo
+	printf 'one\n' >a.txt
+	git add a.txt
+	git commit -qm 'see /Users/jdoe/x'
+	push_unchecked main
+	run "$AG" scan
+	has "(pushed)  home path"
+	has "only a rewrite with a force push"
+	lacks "fix it in a new commit"
 }
 
 @test "scan keeps both fixes for a mixed email group" {
